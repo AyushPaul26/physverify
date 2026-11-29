@@ -165,9 +165,10 @@ def check_laplacian(apply, dim: int, bc: str, *, ns=(8, 16, 32), order: float = 
         err = np.abs(got - p.laplacian(t))
         if bc == "dirichlet":
             err = np.where(p.on_boundary, 0.0, err)
+        if not hs or p.h < min(hs):  # the finest grid, whatever order `ns` is given in (issue #119)
+            where = _where(err, bc)
         hs.append(p.h)
         errors.append(float(err.max()))
-        where = _where(err, bc)
     r = check_order(hs, errors, expected=order, tol=tol)
     return Result(r.status, f"{dim}D {bc} Laplacian against the exact Laplacian of the manufactured solution:"
                             f" {r.message}; largest error on the finest grid at {where}")
@@ -199,9 +200,10 @@ def check_heat_order(solve, dim: int, bc: str, *, ns=(8, 16, 32), order: float =
         if got.shape != p.u0.shape:
             return Result(FAIL, f"solve returned shape {got.shape} for a grid of shape {p.u0.shape} (n = {n})")
         err = np.abs(got - p.exact(t_end))
+        if not hs or p.h < min(hs):  # the finest grid, whatever order `ns` is given in (issue #119)
+            where = _where(err, bc)
         hs.append(p.h)
         errors.append(float(err.max()))
-        where = _where(err, bc)
     r = check_order(hs, errors, expected=order, tol=tol)
     return Result(r.status, f"{dim}D {bc} heat equation, manufactured solution, dt from steps(n):"
                             f" {r.message}; largest error on the finest grid at {where}")

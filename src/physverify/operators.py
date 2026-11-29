@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .checks import FAIL, PASS, Result
+from .checks import FAIL, PASS, Result, no_evidence
 
 
 def _interior(shape, interior):
@@ -53,6 +53,9 @@ def check_nullspace(operator, shape, *, field=None, interior=None, rtol: float =
 
     out = apply(f)
     sl = _interior(shape, interior)
+    bad = no_evidence("null space", out[sl])  # a NaN operator gave PASS "largest nan" (issue #118)
+    if bad:
+        return bad
     if scale is None:
         rng = np.random.default_rng(0)
         scale = float(np.max(np.abs(apply(rng.standard_normal(shape))[sl]))) or 1.0
@@ -162,6 +165,9 @@ def check_force_gradient(potential, force, r, *, rel_step: float = 1e-6, rtol: f
     dudr = (vf(r + h) - vf(r - h)) / (2 * h)
     ref = -dudr
     got = ff(r)
+    missing = no_evidence("F = -dU/dr", got, ref)  # a NaN force compared False and passed (issue #118)
+    if missing:
+        return missing
     bad = np.abs(got - ref) > atol + rtol * np.abs(ref)
     if np.any(bad):
         i = int(np.argmax(np.abs(got - ref) / np.maximum(np.abs(ref), 1e-300)))
@@ -180,6 +186,9 @@ def check_path(vertices, *, segment_lengths=None, closed: bool = False, rtol: fl
     v = np.asarray(vertices, dtype=float)
     if v.ndim != 2 or len(v) < 2:
         raise ValueError("vertices must have shape (n, dim) with n >= 2")
+    bad = no_evidence("path", v)  # a NaN vertex passed both the length and the closure test (issue #118)
+    if bad:
+        return bad
     lengths = np.linalg.norm(np.diff(v, axis=0), axis=1)
     size = float(np.max(np.abs(v - v[0]))) or 1.0
     if segment_lengths is not None:

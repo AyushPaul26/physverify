@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .checks import FAIL, PASS, Result
+from .checks import FAIL, INCONCLUSIVE, PASS, Result, as_numbers
 
 
 def _has_units(x) -> bool:
@@ -47,14 +47,17 @@ def compare_quantities(value, expected, *, rtol: float = 1e-8, atol=0.0) -> Resu
         expected = expected.magnitude
     elif _has_units(atol):
         return Result(FAIL, "atol has units but the value and reference are bare numbers")
-    v = np.asarray(value, dtype=float)
-    e = np.asarray(expected, dtype=float)
+    v = as_numbers(value)  # complex kept: 1+100j against 1+0j compared as 1 against 1 (issue #118)
+    e = as_numbers(expected)
+    if v.size == 0 or e.size == 0:  # [] against 2.0 gave PASS "largest difference 0" (issue #118)
+        return Result(INCONCLUSIVE, f"no values to compare (value shape {v.shape}, reference shape {e.shape}), so"
+                                    " nothing was tested")
     if v.shape != e.shape and v.size != 1 and e.size != 1:
         return Result(FAIL, f"shapes differ: value {v.shape}, reference {e.shape}")
     if not (np.all(np.isfinite(v)) and np.all(np.isfinite(e))):
         return Result(FAIL, "the value or the reference has NaN or inf entries")
-    scale = float(np.max(np.abs(e))) if e.size else 0.0
-    diff = float(np.max(np.abs(v - e))) if v.size else 0.0
+    scale = float(np.max(np.abs(e)))
+    diff = float(np.max(np.abs(v - e)))
     allowed = rtol * scale + float(atol)
     msg = f"largest difference {diff:.3g}, allowed {allowed:.3g} (rtol {rtol:g}, atol {float(atol):g}){unit_text}"
     return Result(PASS if diff <= allowed else FAIL, msg)
