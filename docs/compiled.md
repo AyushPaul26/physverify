@@ -20,7 +20,7 @@ print(reference_study(integrate, rhs, np.array([1.0, 0.0]), 1.0, (8, 16, 32, 64)
   for a program that prints a header or the whole trajectory.
 - `command(template)` is the general form: `command(["./heat", "{n}"])(n=32)` returns the numbers printed.
   Use it with `trajectory_order_study`, `check_order` on errors you compute, or the heat checks.
-- A compiled program cannot call a Python source term, so `command_integrate` refuses a non-zero one. For the
+- A compiled program cannot call a Python source term, so `command_integrate` accepts only `physverify.mms.zero_source` (what the reference, invariant and trajectory studies pass) and refuses any other source. For the
   manufactured-solution checks, build the source into the program. Julia: `["julia", "solver.jl", ...]`.
 - `ctypes` is the other route for a shared library with a C interface; physverify has no wrapper for it,
   since the call signature is the program's own.
