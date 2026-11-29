@@ -480,6 +480,8 @@ def dense_residuals(A, b_of_theta, *, max_order: int = 5, thetas=None, b=None) -
         if not callable(b_of_theta):
             raise ValueError("a fixed weight vector is the output at one theta: pass thetas=[theta]")
         thetas = DEFAULT_THETAS
+    if len(thetas) == 0:  # an empty list tested nothing and confirmed the order (issue #118)
+        raise ValueError("thetas is empty: give at least one theta at which to test the dense output")
     get = b_of_theta if callable(b_of_theta) else (lambda th: b_of_theta)
     sizes = {np.asarray(get(th), dtype=float).size for th in thetas}
     A = _dense_table(A, max(sizes), b)
@@ -500,10 +502,11 @@ def dense_residuals(A, b_of_theta, *, max_order: int = 5, thetas=None, b=None) -
 
 
 def dense_order(A, b_of_theta, *, max_order: int = 5, thetas=None, tol: float = 1e-8, b=None) -> int:
-    """Highest q <= max_order whose dense-output conditions hold within tol (0 if not even consistent)."""
+    """Highest q <= max_order whose dense-output conditions hold within tol (0 if not even consistent).
+    A NaN residual stops the count: NaN weights were reported as order 5 (issue #118)."""
     q = 0
     for p, r in dense_residuals(A, b_of_theta, max_order=max_order, thetas=thetas, b=b).items():
-        if r > tol:
+        if not r <= tol:
             break
         q = p
     return q
@@ -710,12 +713,14 @@ def rosenbrock_residuals(alpha, gamma, b, max_order: int = 5, *, w_method: bool 
 
 def rosenbrock_dense_residuals(alpha, gamma, b_of_theta, *, max_order: int = 5, thetas=None,
                                w_method: bool = False) -> dict:
-    """{order: largest residual} of the dense output over the thetas (default 0.1, 0.2, ..., 1). `b_of_theta` is
-    a callable theta -> weights, or a fixed vector with `thetas=[theta]` (one point value). Default thetas 0, 0.1, ..., 1."""
+    """{order: largest residual} of the dense output over the thetas (default 0, 0.1, ..., 1). `b_of_theta` is
+    a callable theta -> weights, or a fixed vector with `thetas=[theta]` (one point value)."""
     if thetas is None:
         if not callable(b_of_theta):
             raise ValueError("a fixed weight vector is the output at one theta: pass thetas=[theta]")
         thetas = DEFAULT_THETAS
+    if len(thetas) == 0:  # check_rosenbrock(..., thetas=[]) confirmed the dense order from no point (issue #118)
+        raise ValueError("thetas is empty: give at least one theta at which to test the dense output")
     get = b_of_theta if callable(b_of_theta) else (lambda th: b_of_theta)
     out = {p: 0.0 for p in range(1, max_order + 1)}
     for th in thetas:
