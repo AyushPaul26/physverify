@@ -39,7 +39,6 @@ def test_mutant_index_out_of_range():
         mutant_source(SOLVER, 10_000)
 
 
-@pytest.mark.slow
 def test_mutate_run_restores_the_file(tmp_path, capsys, monkeypatch):
     examples = Path(__file__).resolve().parents[1] / "examples"
     for name in ("damped_oscillator.py", "verify_damped_oscillator.py"):
@@ -65,7 +64,6 @@ def test_times_one_is_not_mutated():
     assert not [m for m in mutants("def f(x):\n    return x * 1\n") if m.description.startswith("operator")]
 
 
-@pytest.mark.slow
 def test_lines_the_specs_never_run_are_reported(tmp_path, capsys, monkeypatch):
     examples = Path(__file__).resolve().parents[1] / "examples"
     for name in ("damped_oscillator.py", "verify_damped_oscillator.py"):
@@ -114,3 +112,33 @@ def test_function_filter_leaves_other_code_alone():
     assert found and all(m.line == 6 for m in found)  # not the reference, not the default on line 5
     for m in found:
         assert "return 2.0 * x\n" in mutant_source(src, m.index, functions=("solver",))
+
+
+CHILD_SPEC = textwrap.dedent('''
+    import subprocess, sys
+    from pathlib import Path
+    from physverify import Check, Result
+
+    HERE = Path(__file__).parent
+
+    def _run():
+        out = subprocess.run([sys.executable, "-c", "import twice; print(twice.twice(3))"], cwd=HERE,
+                             capture_output=True, text=True, timeout=60).stdout.strip()
+        return Result("PASS" if out == "6" else "FAIL", f"twice(3) = {out}")
+
+    def checks():
+        return [Check("limit", "twice in a child process", _run)]
+''')
+
+
+def test_code_run_in_a_child_process_is_not_reported_not_run(tmp_path):
+    """The tracer cannot see a child process, so its lines are not 'never run' (issue #121)."""
+    from physverify.mutate import _traced_baseline, run_mutants
+
+    (tmp_path / "twice.py").write_text("def twice(x):\n    return 2 * x\n", encoding="utf-8")
+    (tmp_path / "verify_twice.py").write_text(CHILD_SPEC, encoding="utf-8")
+    baseline = _traced_baseline([tmp_path / "verify_twice.py"], tmp_path / "twice.py", 120)
+    assert baseline.get("child_process") and "target_lines" not in baseline
+    _, found = run_mutants([tmp_path / "verify_twice.py"], tmp_path / "twice.py", 120)
+    assert found and all(m.status != "not run" for m in found), [(m.description, m.status) for m in found]
+    assert any(m.status == "caught" for m in found)

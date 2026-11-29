@@ -174,7 +174,10 @@ def _cmd_scan(args) -> int:
         findings += probe(args.path, probes=probes, timeout=args.timeout)
     from .suppress import apply_baseline, apply_ignores, only_changed, write_baseline
 
-    findings, hidden = apply_ignores(findings, args.path)
+    problems: list[str] = []
+    findings, hidden = apply_ignores(findings, args.path, problems)
+    for problem in problems:  # a malformed directive hides nothing; say so rather than drop it silently
+        print(f"physverify: note: {problem}", file=sys.stderr)
     unchanged = 0
     if args.changed_since:
         try:

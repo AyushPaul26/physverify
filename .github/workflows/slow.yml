@@ -1,4 +1,4 @@
-# The slow Monte Carlo (Ising) tests are skipped in the normal CI run.
+# Tests marked slow (the Monte Carlo Ising matrix) are skipped in the normal CI run (tests/conftest.py).
 # Run them once a week, and on demand.
 name: slow tests
 

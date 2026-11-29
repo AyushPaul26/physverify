@@ -111,6 +111,10 @@ def child_main(argv) -> int:
     return 0
 
 
+_SPAWN_EVENTS = {"subprocess.Popen", "os.system", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty", "os.exec",
+                 "os.startfile", "_winapi.CreateProcess", "pty.spawn"}
+
+
 def _run_tracing_lines(target: Path, specs) -> dict:
     """run_specs, also recording which lines of `target` ran (for physverify mutate)."""
     import threading
@@ -119,6 +123,15 @@ def _run_tracing_lines(target: Path, specs) -> dict:
 
     want = os.path.normcase(str(target.resolve()))
     lines: set[int] = set()
+    spawned: list[str] = []
+
+    def audit(event, args):
+        # code run in a child process (subprocess, multiprocessing) is invisible to the tracer, so its lines
+        # would be reported NOT RUN (issue #121); this process is a fresh one, so the hook does not outlive it
+        if event in _SPAWN_EVENTS and not spawned:
+            spawned.append(event)
+
+    sys.addaudithook(audit)
 
     def tracer(frame, event, arg):
         if os.path.normcase(os.path.abspath(frame.f_code.co_filename)) != want:
@@ -134,5 +147,8 @@ def _run_tracing_lines(target: Path, specs) -> dict:
     finally:
         sys.settrace(None)
         threading.settrace(None)  # type: ignore[arg-type]
-    result["target_lines"] = sorted(lines)
+    if spawned:  # the lines are incomplete: say so, and mutate then runs every change
+        result["child_process"] = spawned[0]
+    else:
+        result["target_lines"] = sorted(lines)
     return result

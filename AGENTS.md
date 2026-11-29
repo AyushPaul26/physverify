@@ -29,7 +29,7 @@ Useful entry points: `physverify demo`, `physverify init` (a starter spec), `phy
 
 ## Working on physverify itself
 
-- Install with `pip install -e ".[dev]"` and run `python -m pytest -q` before and after a change. Slow tests are marked `slow`.
+- Install with `pip install -e ".[dev]"` and run `python -m pytest -q` before and after a change. Tests marked `@pytest.mark.slow` (the Ising matrix, minutes) are skipped unless `PHYSVERIFY_SLOW=1` is set; the weekly `slow.yml` workflow sets it. Markers are strict, so an unregistered one is an error.
 - `tests/test_seeded_bugs.py` and `tests/test_figures.py` compare with committed files in `results/`; if a change alters them on purpose, run `python scripts/reproduce_all.py` and commit the new files.
 - `tests/test_docs_examples.py` re-runs `docs/examples/` and compares with `docs/examples/output/`.
 - The installed package (`src/physverify/`) holds only the checks and uses only NumPy at import time; the benchmark lives in `benchmark/pvbench/` and is not installed.

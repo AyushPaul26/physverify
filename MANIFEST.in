@@ -1,0 +1,4 @@
+# The tests need the checkout (conftest.py, benchmark/, examples/, results/, docs/examples/), so they are run
+# from git, not from the sdist; CI installs the sdist and runs the command line (issue #121).
+prune tests
+prune build
