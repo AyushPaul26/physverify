@@ -226,6 +226,8 @@ def check_source_balance(solve, dim: int, *, n: int = 8, q: float = 1.0, kappa: 
     got, bad = _finite_or_fail(got, "the solution")
     if bad:
         return bad
+    if got.shape != zero.shape:  # a 2x2 answer for a 9x9 grid passed (issue #117)
+        return Result(FAIL, f"solve returned shape {got.shape} for a grid of shape {zero.shape} (n = {n})")
     w = np.ones(got.shape)
     for axis in range(dim):
         idx = [slice(None)] * dim

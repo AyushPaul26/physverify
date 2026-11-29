@@ -21,6 +21,8 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from .mms import zero_source
+
 _NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?|[-+]?(?:nan|inf(?:inity)?)\b", re.IGNORECASE)
 
 
@@ -74,14 +76,15 @@ def command(template: Sequence[str], *, timeout: float = 60.0, cwd=None) -> Call
 def command_integrate(template: Sequence[str], *, timeout: float = 60.0, cwd=None, last: int | None = None):
     """`integrate(source, y0, t_end, n_steps)` for a program that takes {y0}, {t_end} and {n_steps} and prints
     the final state. With `last=d` only the last d numbers are kept (for a program that prints the whole
-    trajectory or a header). A source that is not zero raises ValueError: the program cannot call it."""
+    trajectory or a header). Any source other than `physverify.mms.zero_source` raises ValueError: the program
+    cannot call it. (Sampling the source at a few times let t(t - 0.37)(t - 1) through as zero, issue #117.)"""
     run = command(template, timeout=timeout, cwd=cwd)
 
     def integrate(source, y0, t_end, n_steps):
-        probe = [np.max(np.abs(np.asarray(source(t), dtype=float))) for t in (0.0, 0.37 * t_end, t_end)]
-        if any(v != 0 for v in probe):
-            raise ValueError("a compiled program cannot call a Python source term; use the reference, invariant"
-                             " or trajectory studies, or build the manufactured source into the program")
+        if source is not zero_source:
+            raise ValueError("a compiled program cannot call a Python source term, so only the unforced studies"
+                             " (reference, invariant, trajectory), which pass physverify.mms.zero_source, can run it;"
+                             " build a manufactured source into the program instead")
         y = run(y0=np.asarray(y0, dtype=float), t_end=float(t_end), n_steps=int(n_steps))
         return y[-last:] if last else y
 
