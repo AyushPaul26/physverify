@@ -45,10 +45,18 @@ def langevin(x):
 
 def heisenberg_open_chain(N: int, J: float, T: float) -> dict:
     """Classical unit-vector Heisenberg chain with open ends, H = -J sum S_i.S_{i+1}: exact per-site
-    energy and specific heat (each bond is independent). Used for H64."""
+    energy and specific heat (each bond is independent). Used for H64.
+
+    Per bond, with b = J/T (k_B = 1): U = -J L(b) and C = b^2 L'(b) = 1 - (b / sinh b)^2. b / sinh b is computed as
+    2|b| e^-|b| / (1 - e^-2|b|), and as 1 - b^2/6 near 0, so J = 0 gives C = 0 and a low temperature gives C -> 1
+    instead of ZeroDivisionError and OverflowError (issue #119). T must be positive."""
+    if not (math.isfinite(T) and T > 0):
+        raise ValueError(f"T must be positive and finite, not {T}")
     b = J / T
     e = -(N - 1) * J * float(langevin(b)) / N
-    c = (N - 1) / N * (1 - b * b / math.sinh(b) ** 2)
+    a = abs(b)
+    x = 1 - a * a / 6 if a < 1e-4 else 2 * a * math.exp(-a) / -math.expm1(-2 * a)  # b / sinh b
+    c = (N - 1) / N * (1 - x * x)
     return {"e": e, "c": c}
 
 

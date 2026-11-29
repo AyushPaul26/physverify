@@ -65,6 +65,8 @@ def check_energy_drift(t, q, *, expect: str = "bounded", max_bounded: float = 0.
     q = np.asarray(q, dtype=float)
     if t.shape != q.shape or q.size < 2:
         raise ValueError("t and q must be 1-D arrays of the same length (at least 2)")
+    if not np.all(np.isfinite(t)) or not np.all(np.diff(t) > 0):
+        raise ValueError("t must be finite and increasing")
     bad = ~np.isfinite(q)
     if bad.any():
         i = int(np.argmax(bad))
@@ -81,10 +83,12 @@ def check_energy_drift(t, q, *, expect: str = "bounded", max_bounded: float = 0.
     k, ends, env = drift_exponent(t, q, windows=windows, floor=floor)
     if not np.isfinite(k):
         return Result(INCONCLUSIVE, prefix + "too few samples in the time windows to fit the growth of the error")
-    rel = float(np.max(np.abs(q - q[0]))) / scale
+    rel = float(np.max(np.abs(q - q[0]))) / scale  # over the whole run, not only the fitted windows
     shown = (f"error envelope |q - q0| ~ t^{k:.2f} over the last {len(env)} doublings of time"
              f" (largest relative error {rel:.1e})")
-    if env.max() <= floor * 1.0000001:
+    # the round-off verdict uses the whole run: the windows start after the first one, so a spike of 10 at
+    # sample 2 of 4097 was reported as "conserved to round-off for the whole run" (issue #119)
+    if rel * scale <= floor * 1.0000001:
         return Result(PASS if expect == "bounded" else INCONCLUSIVE,
                       prefix + f"the quantity is conserved to round-off ({rtol_floor:g} relative) for the whole run")
     if k < min_secular and expect == "bounded" and rel > max_rel:
