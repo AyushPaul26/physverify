@@ -38,5 +38,14 @@ When each error is a sample mean (the strong error of an SDE scheme, E|X_N - X(T
 error too: `check_order_mc(hs, errors, stderr, expected)`. It fits the order with weights from the standard
 errors and gives PASS only when the 99% confidence interval of the order lies inside the band, FAIL when the
 interval lies wholly outside, and INCONCLUSIVE in between: then more paths or more step sizes are needed.
-The rates measured on synthetic data are in its docstring. Use the same Brownian path for the scheme and the
-exact solution (geometric Brownian motion has one), or the error includes the sampling difference.
+The rates measured on synthetic data are in its docstring.
+
+Draw **new Brownian paths for every step size**: the fit treats the errors at different step sizes as
+independent. Within one path, use the same increments for the scheme and the exact solution (geometric
+Brownian motion has one), or the error includes the sampling difference. With that design, on geometric
+Brownian motion (1000 seeds, 4000 paths per step size, N = 8 to 256), Euler-Maruyama at order 0.5 and
+Milstein at order 1 passed in every run, and the 99% interval missed the slope of a 2 000 000-path reference
+run in 6 and 8 runs of 1000 (10 expected); `scripts/order_mc_rates.py` repeats it. Coarsening one set of
+fine paths for every step size makes the errors correlated. On that problem the interval still covered, but
+in a constructed model from an outside review it missed the true slope in 1484 of 5000 runs, against 34 of
+5000 with independent paths, so that design is not supported.
