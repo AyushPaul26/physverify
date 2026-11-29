@@ -68,6 +68,39 @@ class SkipCheck(Exception):
     """Raise inside a check to report SKIP with this message (e.g. an optional dependency is missing)."""
 
 
+def as_numbers(values) -> np.ndarray:
+    """`values` as an array to subtract: integers and booleans as float (uint8 0 - 255 wraps to 1), complex kept."""
+    a = np.asarray(values)
+    if a.dtype.kind in "biu":
+        return a.astype(float)
+    if a.dtype.kind in "cf":
+        return a
+    try:
+        return a.astype(float)
+    except (TypeError, ValueError):  # objects that are not numbers: leave them to the caller
+        return a
+
+
+def no_evidence(what: str, *arrays) -> Result | None:
+    """What to report instead of PASS when the values a check compared give no evidence (issue #118).
+
+    INCONCLUSIVE when any of them is empty (nothing was compared), FAIL when any value is NaN or inf (a NaN
+    compares False, so `err > tol` let it through), None when they are usable. Every check that reports PASS
+    from computed values calls this first.
+    """
+    for values in arrays:
+        a = np.asarray(values)
+        if a.size == 0:
+            return Result(INCONCLUSIVE, f"{what}: no values to compare, so nothing was tested")
+        try:
+            finite = bool(np.all(np.isfinite(a)))
+        except TypeError:  # an object array: leave it to the check
+            continue
+        if not finite:
+            return Result(FAIL, f"{what}: NaN or inf values, so the comparison means nothing")
+    return None
+
+
 def requires(*modules: str) -> None:
     """Raise SkipCheck unless every module imports, so a missing optional dependency is a SKIP, not a pass."""
     for name in modules:

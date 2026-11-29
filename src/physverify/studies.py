@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from .checks import FAIL, PASS, Check, OrderResult, Result, within_budget
+from .checks import FAIL, INCONCLUSIVE, PASS, Check, OrderResult, Result, within_budget
 from .mms import (
     ManufacturedODE,
     max_abs_error,
@@ -170,8 +170,12 @@ def time_grid_check(times_of_run: Callable, t_start: float, t_stop: float, ns, *
     too many whenever t lands exactly on t_end in floating point (h = 0.5, 0.25)
     and the right number otherwise (h = 0.1), so include step sizes that are
     exact in binary. An order study that compares at the time nearest t_stop
-    cannot see this; this check can.
+    cannot see this; this check can. The times must also start at t_start and advance by h at every step: a
+    clock that never moves passed when only the count and the last time were compared (issue #118).
     """
+    ns = list(ns)
+    if not ns:
+        return Result(INCONCLUSIVE, "no step counts given, so nothing was tested")
     bad = []
     for n in ns:
         t = np.asarray(times_of_run(n), dtype=float)
@@ -184,6 +188,14 @@ def time_grid_check(times_of_run: Callable, t_start: float, t_stop: float, ns, *
             bad.append(f"h={h:g}: expected a one-dimensional time grid with no non-finite values")
         elif len(t) != n + 1 or not abs(t[-1] - t_stop) <= tol * max(1.0, abs(t_stop)):
             bad.append(f"h={h:g}: {len(t) - 1} steps ending at t={t[-1]:.6g} (expected {n} ending at {t_stop:g})")
+        elif not abs(t[0] - t_start) <= tol * max(1.0, abs(t_start), abs(t_stop)):
+            bad.append(f"h={h:g}: starts at t={t[0]:.6g} (expected {t_start:g})")
+        else:
+            step = np.diff(t) * (1.0 if t_stop >= t_start else -1.0)
+            worst = float(np.max(np.abs(step - h)))
+            if worst > 1e-6 * h + tol * max(1.0, abs(t_stop)):
+                k = int(np.argmax(np.abs(step - h)))
+                bad.append(f"h={h:g}: step {k} goes from t={t[k]:.6g} to t={t[k + 1]:.6g} (expected a step of {h:g})")
     if bad:
         return Result(FAIL, "; ".join(bad))
     return Result(PASS, f"ends at t={t_stop:g} with the expected number of steps for every h tested")
