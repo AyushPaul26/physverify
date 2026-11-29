@@ -24,6 +24,7 @@ given code decides how to inject it.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 
 import numpy as np
@@ -76,6 +77,29 @@ def max_abs_error(a, b) -> float:
         return float(np.max(np.abs(np.asarray(a, dtype=float) - np.asarray(b, dtype=float))))
 
 
+def _same_state_shape(got: tuple, want: tuple) -> bool:
+    """Equal shapes, or the same values with length-1 axes dropped (a scalar state returned as [x])."""
+    if got == want:
+        return True
+    return int(np.prod(got)) == int(np.prod(want)) and tuple(d for d in got if d != 1) == tuple(d for d in want if d != 1)
+
+
+def call_solver(integrate: Callable, source, y0, t_end, n, like=None) -> np.ndarray:
+    """Run `integrate(source, y0, t_end, n)` on a fresh copy of `y0` and check what came back.
+
+    The copy means a solver that updates its state in place (`y += h * f(t, y); return y`) cannot change the
+    caller's `y0` or the start of the next resolution (issue #117). The returned state must have the shape of
+    `like` (by default `y0`): a solver that returns 1 component of a 2-equation system was compared by
+    broadcasting and reported EXACT. Raises ValueError naming both shapes; the check then reports ERROR.
+    """
+    out = np.asarray(integrate(source, copy.deepcopy(y0), t_end, n))
+    want = np.shape(y0 if like is None else like)
+    if not _same_state_shape(out.shape, want):
+        raise ValueError(f"the solver returned a state of shape {out.shape} for {n} steps; expected {want}, "
+                         "the shape of the reference state")
+    return out
+
+
 def mms_order_study(
     integrate: Callable,
     mms: ManufacturedODE,
@@ -90,7 +114,7 @@ def mms_order_study(
     order_kwargs.setdefault("scale", float(np.max(np.abs(y_exact))))
     hs, errs = [], []
     for n in within_budget(ns):
-        y_end = integrate(mms.forcing, y0, t_end, n)
+        y_end = call_solver(integrate, mms.forcing, y0, t_end, n, like=y_exact)
         hs.append(t_end / n)
         errs.append(max_abs_error(y_end, y_exact))
     return check_order(hs, errs, expected_order, **order_kwargs)
@@ -114,11 +138,14 @@ def mms_trajectory_study(
     y0 = mms.value(0.0)
     hs, errs, scale = [], [], 0.0
     for n in within_budget(ns):
-        states = np.asarray(integrate_trajectory(mms.forcing, y0, t_end, n), dtype=float)
-        if states.shape[0] != n + 1:
-            raise ValueError(f"integrate_trajectory returned {states.shape[0]} states for {n} steps; expected {n + 1}")
         times = np.linspace(0.0, t_end, n + 1)
         exact = np.array([mms.value(t) for t in times])
+        states = np.asarray(integrate_trajectory(mms.forcing, copy.deepcopy(y0), t_end, n), dtype=float)
+        if states.ndim == 0 or states.shape[0] != n + 1:
+            got = states.shape[0] if states.ndim else 0
+            raise ValueError(f"integrate_trajectory returned {got} states for {n} steps; expected {n + 1}")
+        if not _same_state_shape(states.shape, exact.shape):
+            raise ValueError(f"integrate_trajectory returned shape {states.shape} for {n} steps; expected {exact.shape}")
         scale = max(scale, float(np.max(np.abs(exact))))
         hs.append(t_end / n)
         errs.append(max_abs_error(states, exact))

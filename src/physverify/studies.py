@@ -9,6 +9,7 @@ import numpy as np
 from .checks import FAIL, INCONCLUSIVE, PASS, Check, OrderResult, Result, within_budget
 from .mms import (
     ManufacturedODE,
+    call_solver,
     max_abs_error,
     mms_order_study,
     mms_trajectory_study,
@@ -29,7 +30,7 @@ def reference_study(integrate, rhs_ref, y0, t_end, ns, expected_order, ref_facto
     hs, errs = [], []
     for n in within_budget(ns):
         hs.append(t_end / n)
-        errs.append(max_abs_error(integrate(zero_source, y0, t_end, n), y_ref))
+        errs.append(max_abs_error(call_solver(integrate, zero_source, y0, t_end, n, like=y_ref), y_ref))
     return check_order(hs, errs, expected_order, **kw)
 
 
@@ -52,7 +53,7 @@ def invariant_study(integrate, quantity, y0, t_end, ns, expected_order, *, qscal
     hs, errs = [], []
     for n in within_budget(ns):
         with np.errstate(all="ignore"):
-            y_end = np.asarray(integrate(zero_source, y0, t_end, n), dtype=float)
+            y_end = np.asarray(call_solver(integrate, zero_source, y0, t_end, n), dtype=float)
             drift = abs(float(quantity(y_end)) - q0) / scale
         hs.append(t_end / n)
         errs.append(drift)
@@ -88,7 +89,7 @@ def patch_study(integrate, rhs_ref, y0, slope, t_end, ns, *, floor=1e-11) -> Ord
     exact = mms.value(t_end)
     hs, errs = [], []
     for n in within_budget(ns):
-        y_end = integrate(mms.forcing, mms.value(0.0), t_end, n)
+        y_end = call_solver(integrate, mms.forcing, mms.value(0.0), t_end, n, like=exact)
         hs.append(t_end / n)
         errs.append(max_abs_error(y_end, exact))
     return check_exact(hs, errs, floor=floor, scale=float(np.max(np.abs(exact))))
@@ -103,7 +104,7 @@ def smoke_check(label, integrate, rhs_ref, y0, t_end, n, *, rtol=1e-3) -> Check:
 
     def run():
         y_ref = integrate_fixed(rhs_ref, y0, 0.0, t_end, 16 * n, rk4)
-        y = np.asarray(integrate(zero_source, y0, t_end, n), dtype=float)
+        y = np.asarray(call_solver(integrate, zero_source, y0, t_end, n, like=y_ref), dtype=float)
         return close_result(y, y_ref, rtol)
 
     return Check("smoke", label, run)
