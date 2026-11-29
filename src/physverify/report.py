@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import dataclasses
 import html
 import json
 import math
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from .checks import Check, OrderResult, Result, run_check
-from .loaders import load_module_from_path
+from .loaders import in_spec_context, load_module_from_path, spec_local, spec_modules
 
 
 @dataclass
@@ -30,47 +32,50 @@ def run_checks(checks, budget_s: float | None = None) -> list[Outcome]:
     return out
 
 
+_LOADED: dict = {}  # spec folder -> the modules its latest load imported
+
+
 def load_spec(path):
     """Import a spec file and return its checks.
 
     A spec is a Python file that defines `checks()`, returning a list of
-    `physverify.Check`. Its folder is put on sys.path first, so it can import
-    the solver next to it.
+    `physverify.Check`. Its folder is put first on sys.path while it loads and
+    while its checks run, so it can import the solver next to it. Each spec
+    sees only the modules of its own folder,
+    when it is loaded and when its checks run, whatever other specs were
+    loaded in the same process (see `loaders.spec_modules`).
     """
-    import importlib
     import importlib.util
-    import sys
 
     path = Path(path).resolve()
     if path.suffix == ".toml":  # [[tool.physverify.ode]] tables
         from .declarative import load_toml_spec
 
         return load_toml_spec(path)
-    folder = str(path.parent)
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
+    folder = path.parent
     # forget solver modules imported from the spec's folder by an earlier load, so a long-running process (the MCP
     # server) checks the solver as it is now rather than as it was at the first call
-    for mod_name, mod in list(sys.modules.items()):
-        f = getattr(mod, "__file__", None)
-        if (f and not mod_name.startswith("physverify") and "site-packages" not in f
-                and Path(f).resolve().is_relative_to(path.parent)):
-            del sys.modules[mod_name]
+    earlier = {**_LOADED.get(folder, {}), **sys.modules}
+    for mod_name, mod in list(earlier.items()):
+        if spec_local(mod_name, mod, [folder]):
+            sys.modules.pop(mod_name, None)
             # a .pyc validated by mtime and size can survive a same-size edit within the same second; drop it
             try:
-                Path(importlib.util.cache_from_source(f)).unlink(missing_ok=True)
+                Path(importlib.util.cache_from_source(mod.__file__)).unlink(missing_ok=True)
             except (NotImplementedError, ValueError, OSError):
                 pass
-    importlib.invalidate_caches()
+    own: dict = {}
+    _LOADED[folder] = own
     name = "physverify_spec_" + "".join(c if c.isalnum() else "_" for c in str(path))
-    module = load_module_from_path(name, path)
-    if not callable(getattr(module, "checks", None)):
-        raise AttributeError(f"{path} does not define checks()")
-    checks = list(module.checks())
+    with spec_modules(folder, own):
+        module = load_module_from_path(name, path)
+        if not callable(getattr(module, "checks", None)):
+            raise AttributeError(f"{path} does not define checks()")
+        checks = list(module.checks())
     for check in checks:
         if not isinstance(check, Check):
             raise TypeError(f"{path}: checks() returned {type(check).__name__}, not physverify.Check")
-    return checks
+    return [dataclasses.replace(c, run=in_spec_context(c.run, folder, own)) for c in checks]
 
 
 SCHEMA_VERSION = 1  # of the --json output; see docs/api.md
