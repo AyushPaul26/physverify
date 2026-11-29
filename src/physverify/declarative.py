@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from .checks import Check
+from .loaders import in_spec_context, spec_modules
 from .mms import ManufacturedODE
 from .scaffold import default_ns
 from .studies import invariant_study, ode_checks, reference_study
@@ -118,9 +119,6 @@ def _load_solver(table: dict, root: Path) -> Callable:
     folder = (root / subfolder).resolve()
     if not folder.is_relative_to(root):  # as for `specs` (GCVE-110-VULN-PYPI-2026-000391)
         raise SpecError(f"path {subfolder!r} leaves the project folder")
-    if str(folder) in sys.path:
-        sys.path.remove(str(folder))
-    sys.path.insert(0, str(folder))
     # forget a module of the same name loaded earlier, from another project or before an edit
     top = module_name.split(".")[0]
     for name, mod in list(sys.modules.items()):
@@ -132,11 +130,13 @@ def _load_solver(table: dict, root: Path) -> Callable:
                     Path(importlib.util.cache_from_source(origin)).unlink(missing_ok=True)
                 except (NotImplementedError, ValueError, OSError):
                     pass
-    importlib.invalidate_caches()
-    solver = getattr(importlib.import_module(module_name), function, None)
+    # import and call it with only this folder's modules visible, as for a Python spec (issue #116)
+    own: dict = {}
+    with spec_modules(folder, own):
+        solver = getattr(importlib.import_module(module_name), function, None)
     if not callable(solver):
         raise SpecError(f"{module_name} has no function {function!r}")
-    return solver
+    return in_spec_context(solver, folder, own)
 
 
 def ode_table_checks(table: dict, root) -> list[Check]:
