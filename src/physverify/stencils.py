@@ -120,12 +120,18 @@ def check_quadrature(nodes, weights, *, claimed: int, interval=(-1.0, 1.0), alph
             return float(moments(k))
     if not np.all(np.isfinite(w)) or not np.all(np.isfinite(x)):
         return Result(FAIL, "the quadrature nodes or weights are not finite")
-    scale = abs(exact(0)) or 1.0
+    degrees = range(max(claimed, 2 * len(x)) + 1)
+    ref = [exact(k) for k in degrees]
+    bad_ref = [k for k, e in zip(degrees, ref) if not np.isfinite(e)]
+    if bad_ref:  # NaN moments made every comparison False, and the rule passed (Codex review 2026-11-30)
+        return Result(FAIL, f"the exact moment of x^{bad_ref[0]} is {ref[bad_ref[0]]}, not a finite number, so the"
+                            " rule cannot be checked against it; check moments=")
+    scale = abs(ref[0]) or 1.0
     reached = -1
     first_bad = None
-    for k in range(max(claimed, 2 * len(x)) + 1):
-        e, g = exact(k), float(np.sum(w * t ** k))
-        if abs(g - e) > rtol * max(abs(e), scale):
+    for k in degrees:
+        e, g = ref[k], float(np.sum(w * t ** k))
+        if not abs(g - e) <= rtol * max(abs(e), scale):
             first_bad = (k, g, e)
             break
         reached = k

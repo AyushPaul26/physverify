@@ -23,8 +23,9 @@ when everything was caught and 1 otherwise; 2 when the specs do not pass on the 
 says nothing.
 
 **This runs the code under test** (trusted code or the sandbox only). The target file is changed in place
-during the run and restored afterwards, also when the run is stopped with Ctrl-C. Keep it under version
-control anyway.
+during the run and restored afterwards, also when the run is stopped with Ctrl-C. If you save the file
+while the run is going on, the run stops, your version is kept, and the code from before the run is
+written next to it as `<file>.physverify-original`. Keep it under version control anyway.
 
 `--function NAME` (repeatable) changes only the body of that function, for a file that also holds
 reference code, which must not be changed.

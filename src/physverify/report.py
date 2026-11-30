@@ -79,6 +79,7 @@ def load_spec(path):
 
 
 SCHEMA_VERSION = 1  # of the --json output; see docs/api.md
+NO_CHECKS = "it defines no checks (checks() returned no checks), so nothing was tested"
 NOTE = "A PASS means these checks found nothing wrong; it does not prove the simulation correct."
 CLAIMS = {  # what each family tests, for the JSON output
     "mms": "the code converges at the claimed order to a manufactured solution of the reference equations",

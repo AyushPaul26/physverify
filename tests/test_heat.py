@@ -98,3 +98,18 @@ def test_manufactured_solution_satisfies_its_boundary_condition():
     assert q.u0.shape == (16, 16, 16) and not q.on_boundary.any()
     with pytest.raises(ValueError):
         heat_problem(2, "robin", 8)
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_source_balance_same_for_in_place_update(dim):
+    # Codex review 2026-11-30: u0 and the source shared one array, so `u = p.u0; u += ...` changed the source
+    def in_place(problem, n_steps):
+        p = problem
+        dt = p.t_end / n_steps
+        u = p.u0  # no copy
+        for k in range(n_steps):
+            u += dt * (p.kappa * laplacian(u, p.h, p.bc) + p.source(k * dt))
+        return u
+    assigned, updated = check_source_balance(ftcs, dim), check_source_balance(in_place, dim)
+    assert assigned.status == updated.status == "PASS"
+    assert assigned.message == updated.message

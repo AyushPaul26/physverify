@@ -178,7 +178,9 @@ def run_mutants(specs, target, timeout: float = 120.0, limit: int | None = None,
     """Run `specs` on the unchanged target, then on each mutant of it. Returns (baseline report, mutants).
 
     Raises RuntimeError when the specs do not pass on the unchanged code: a mutation run then says nothing.
-    The target file is restored before this returns or raises.
+    The target file is restored before this returns or raises. When the file is edited during the run, the run
+    stops (EditedDuringRun), the edit is kept and the code from before the run is written to
+    `<target>.physverify-original`; physverify never writes over a change it did not make.
     """
     from .agent import run_specs_isolated
 
@@ -193,6 +195,7 @@ def run_mutants(specs, target, timeout: float = 120.0, limit: int | None = None,
     found = mutants(source, functions)[:limit]
     if functions and not found:
         raise RuntimeError(f"no change can be made inside {', '.join(functions)} in {target}; check the names")
+    last = original  # the bytes physverify last left in the file; anything else is an edit made during the run
     try:
         for m in found:
             if ran is not None and m.stmt_line not in ran and m.line not in ran:
@@ -200,13 +203,52 @@ def run_mutants(specs, target, timeout: float = 120.0, limit: int | None = None,
                 if progress:
                     progress(m)
                 continue
-            target.write_text(mutant_source(source, m.index, functions), encoding="utf-8")
+            _check_unchanged(target, last, original)
+            last = mutant_source(source, m.index, functions).encode("utf-8")
+            target.write_bytes(last)
             m.status, m.detail = _verdict(run_specs_isolated(specs, timeout))
             if progress:
                 progress(m)
-    finally:
-        target.write_bytes(original)
+    except BaseException:
+        _restore(target, last, original)
+        raise
+    _restore(target, last, original, check=True)
     return baseline, found
+
+
+class EditedDuringRun(RuntimeError):
+    """The target file was changed by someone else while mutants were being run."""
+
+
+def _backup_path(target: Path) -> Path:
+    return target.with_name(target.name + ".physverify-original")
+
+
+def _keep_both(target: Path, original: bytes) -> Path:
+    """Leave the edited file as it is and put the code from before the run next to it."""
+    backup = _backup_path(target)
+    backup.write_bytes(original)
+    return backup
+
+
+def _check_unchanged(target: Path, last: bytes, original: bytes) -> None:
+    """Stop before overwriting the target when it no longer holds what physverify wrote into it."""
+    if target.read_bytes() != last:
+        backup = _keep_both(target, original)
+        raise EditedDuringRun(
+            f"{target} was changed while the mutation run was going on; the run stopped and left your version "
+            f"in place. The code from before the run is in {backup}"
+        )
+
+
+def _restore(target: Path, last: bytes, original: bytes, check: bool = False) -> None:
+    """Put the original code back, unless the file was edited meanwhile (then keep both; raise when `check`)."""
+    if target.read_bytes() == last:
+        target.write_bytes(original)
+    elif check:
+        _check_unchanged(target, last, original)
+    else:
+        _keep_both(target, original)
 
 
 def _traced_baseline(specs, target, timeout):

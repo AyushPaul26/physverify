@@ -218,9 +218,14 @@ def check_source_balance(solve, dim: int, *, n: int = 8, q: float = 1.0, kappa: 
     `check_heat_order`, with u0 = 0 and source q. The mean uses the trapezoid rule (half weight on faces,
     less on edges and corners), the weights under which the usual ghost-point Neumann scheme conserves heat."""
     base = heat_problem(dim, "neumann", n, kappa=kappa, t_end=t_end)
-    zero = np.zeros_like(base.u0)
-    p = HeatProblem(dim, "neumann", n, base.h, kappa, t_end, base.grid, zero, lambda t: zero + q * t,
-                    lambda t: zero + q, lambda t: zero, lambda t: zero + q * t, base.on_boundary)
+    shape = base.u0.shape
+    zero = np.zeros(shape)
+    # every array handed to the solver is its own: a solver that updates u0 in place (u += ...) must not
+    # change the source term it reads next (that made the source q + u, and a correct in-place scheme failed
+    # with a mean 5% too high; Codex review 2026-11-30)
+    p = HeatProblem(dim, "neumann", n, base.h, kappa, t_end, base.grid, np.zeros(shape),
+                    lambda t: np.full(shape, q * t), lambda t: np.full(shape, float(q)), lambda t: np.zeros(shape),
+                    lambda t: np.full(shape, q * t), base.on_boundary)
     try:
         got = solve(p, n_steps)
     except Exception as exc:

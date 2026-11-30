@@ -159,6 +159,8 @@ def check_unitary(matrix, *, atol: float = 1e-10) -> Result:
     m = np.asarray(matrix)
     if m.ndim < 2 or m.shape[-1] != m.shape[-2]:  # a 2x1 matrix gave M^H M = [[1]] and passed (issue #118)
         return Result(FAIL, f"unitarity M^H M = I: the matrix has shape {m.shape}, which is not square, so it is not unitary")
+    if m.dtype.kind in "biu":  # int8 [[127]] overflowed to M^H M = [[1]] and passed (Codex review 2026-11-30)
+        m = m.astype(float)
     eye = np.eye(m.shape[-1])
     prod = np.einsum("...ji,...jk->...ik", m.conj(), m)
     return _verdict("unitarity M^H M = I", [("matrix", prod, np.broadcast_to(eye, prod.shape))], 0.0, atol)

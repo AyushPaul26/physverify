@@ -53,6 +53,7 @@ def expand_specs(patterns) -> list[str]:
 def _cmd_run(args) -> int:
     from .checks import SKIP
     from .report import (
+        NO_CHECKS,
         NOTE,
         load_spec,
         run_checks,
@@ -67,18 +68,24 @@ def _cmd_run(args) -> int:
     except FileNotFoundError as exc:
         print(f"physverify: {exc}", file=sys.stderr)
         return 2
+    import contextlib
+
+    from .specscan import reference_notes
+
     outcomes = []
+    # with --json -, stdout carries only the JSON: what the code under test prints goes to stderr (Codex review)
+    quiet_stdout = contextlib.redirect_stdout(sys.stderr) if args.json == "-" else contextlib.nullcontext()
     for spec in args.specs:
-        try:
-            checks = load_spec(spec)
-        except Exception as exc:
-            print(f"physverify: cannot load {spec}: {type(exc).__name__}: {exc}", file=sys.stderr)
-            return 2
-        if not checks:
-            print(f"physverify: {spec}: it defines no checks (checks() returned no checks), so nothing was tested", file=sys.stderr)
-            return 2
-        outcomes += run_checks(checks, args.budget)
-        from .specscan import reference_notes
+        with quiet_stdout:
+            try:
+                checks = load_spec(spec)
+            except Exception as exc:
+                print(f"physverify: cannot load {spec}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 2
+            if not checks:
+                print(f"physverify: {spec}: {NO_CHECKS}", file=sys.stderr)
+                return 2
+            outcomes += run_checks(checks, args.budget)
         for note in reference_notes(spec):
             print(f"physverify: note: {note}", file=sys.stderr)
     source = ", ".join(str(Path(s)) for s in args.specs)

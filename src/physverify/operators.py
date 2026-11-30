@@ -193,7 +193,9 @@ def check_path(vertices, *, segment_lengths=None, closed: bool = False, rtol: fl
     size = float(np.max(np.abs(v - v[0]))) or 1.0
     if segment_lengths is not None:
         want = np.broadcast_to(np.asarray(segment_lengths, dtype=float), lengths.shape)
-        wrong = np.nonzero(np.abs(lengths - want) > rtol * np.maximum(want, size))[0]
+        if not np.all(np.isfinite(want)) or np.any(want < 0):  # NaN lengths passed (Codex review 2026-11-30)
+            return Result(FAIL, f"segment_lengths must be finite and not negative; got {np.asarray(segment_lengths).tolist()}")
+        wrong = np.nonzero(~(np.abs(lengths - want) <= rtol * np.maximum(want, size)))[0]
         if wrong.size:
             k = int(wrong[0])
             return Result(FAIL, f"segment {k} from {v[k].tolist()} to {v[k + 1].tolist()} has length {lengths[k]:.6g},"
