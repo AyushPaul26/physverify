@@ -18,6 +18,11 @@ physverify run my_spec.py --markdown summary.md   # appends a table (for $GITHUB
 physverify run my_spec.py --quiet
 ```
 
+With `--json -`, stdout holds exactly one JSON document. Everything else the code under test writes to
+stdout (print, native libraries, child processes, text still in Python's buffer, `atexit` handlers) goes
+to stderr. Solver modules next to the spec are always compiled from their source, never from a cached
+`.pyc`, so an edit is never missed.
+
 Exit codes: 0 when no check fails (PASS, EXACT or SKIP), 1 when any check fails, is INCONCLUSIVE or raises, 2 when a spec cannot be loaded, returns no checks, or a pattern matches nothing. A run in which every check was skipped still exits 0 but says on stderr that nothing was verified; with `--strict`, any SKIP exits 1, for a CI gate where every check must run.
 
 ## SKIP and time budget

@@ -38,6 +38,10 @@ Output:
 --8<-- "docs/examples/output/time_grid.txt"
 ```
 
+The tolerances are bounded by the step size, so a run that starts at a large clock reading (t = 1e9) is
+tested as strictly as one that starts at 0. If double precision cannot resolve the step at that clock
+reading, the check says INCONCLUSIVE rather than PASS.
+
 The fix is to count: `for k in range(n): t = (k + 1) * h`.
 
 ## Errors already at round-off

@@ -5,10 +5,10 @@ name: mcp registry
 # README contains `mcp-name: io.github.rcgiri-physics/physverify`, so this must run
 # after the upload. Login is GitHub OIDC: no token is stored in the repository.
 # Guide: github.com/modelcontextprotocol/registry, docs/modelcontextprotocol-io/github-actions.mdx
+#
+# Not run on releases any more: the MCP server is deprecated (issue #123) and is removed in 0.11.0,
+# so the registry entry stays at 0.9.1. This workflow goes with it; it can still be started by hand.
 on:
-  workflow_run:
-    workflows: [publish]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
