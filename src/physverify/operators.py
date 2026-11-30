@@ -57,11 +57,16 @@ def check_nullspace(operator, shape, *, field=None, interior=None, rtol: float =
     if bad:
         return bad
     if scale is None:
+        # only finite entries set the size: a NaN here (sqrt of a negative test value) disabled the comparison
         rng = np.random.default_rng(0)
-        scale = float(np.max(np.abs(apply(rng.standard_normal(shape))[sl]))) or 1.0
+        size = np.abs(apply(rng.standard_normal(shape))[sl])
+        size = size[np.isfinite(size)]
+        scale = (float(size.max()) if size.size else 0.0) or 1.0
+    elif not (np.isfinite(scale) and scale > 0):
+        raise ValueError(f"scale must be positive and finite, not {scale}")
     worst = float(np.max(np.abs(out[sl]))) if out[sl].size else 0.0
     what = "a constant field" if field is None else "the given null-space field"
-    if worst > rtol * scale:
+    if not worst <= rtol * scale:
         idx = np.unravel_index(int(np.argmax(np.abs(_mask(out, sl)))), shape)
         return Result(FAIL, f"the operator applied to {what} is not zero inside the domain: largest value {worst:.3g}"
                             f" at index {tuple(int(i) for i in idx)} ({worst / scale:.2g} of the operator's size);"

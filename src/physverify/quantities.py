@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .checks import FAIL, INCONCLUSIVE, PASS, Result, as_numbers
+from .checks import FAIL, INCONCLUSIVE, PASS, Result, as_numbers, integer_values
 
 
 def _has_units(x) -> bool:
@@ -22,13 +22,7 @@ def _has_units(x) -> bool:
 
 
 def _integers(x):
-    """`x` as an array of Python ints when every entry is an integer type (not bool), else None."""
-    a = np.asarray(x)
-    if a.dtype.kind in "iu":
-        return a.astype(object)
-    if a.dtype == object and a.size and all(isinstance(t, (int, np.integer)) and not isinstance(t, bool) for t in a.flat):
-        return a
-    return None
+    return integer_values(x)
 
 
 def compare_quantities(value, expected, *, rtol: float = 1e-8, atol=0.0) -> Result:
@@ -66,11 +60,12 @@ def compare_quantities(value, expected, *, rtol: float = 1e-8, atol=0.0) -> Resu
         return Result(FAIL, f"shapes differ: value {v.shape}, reference {e.shape}")
     if not (np.all(np.isfinite(v)) and np.all(np.isfinite(e))):
         return Result(FAIL, "the value or the reference has NaN or inf entries")
-    if rtol == 0 and float(atol) == 0:  # exact equality asked for: compare integers as integers
-        iv, ie = _integers(value), _integers(expected)
-        if iv is not None and ie is not None:  # 2**53 against 2**53 + 1 was "difference 0" in floats (Codex review)
-            gap = int(np.max(np.abs(iv - ie)))
-            return Result(PASS if gap == 0 else FAIL, f"integers compared exactly: largest difference {gap}{unit_text}")
+    iv, ie = _integers(value), _integers(expected)
+    if iv is not None and ie is not None:  # 2**53 against 2**53 + 1 was "difference 0" in floats, whatever the tolerance
+        gap = int(np.max(np.abs(iv - ie)))
+        allowed = rtol * float(np.max(np.abs(ie))) + float(atol)
+        return Result(PASS if gap <= allowed else FAIL, f"integers compared exactly: largest difference {gap},"
+                                                        f" allowed {allowed:.3g}{unit_text}")
     scale = float(np.max(np.abs(e)))
     diff = float(np.max(np.abs(v - e)))
     allowed = rtol * scale + float(atol)

@@ -81,6 +81,28 @@ def as_numbers(values) -> np.ndarray:
         return a
 
 
+def integer_values(x):
+    """`x` as an array of Python ints when every entry has an integer type (not bool), else None."""
+    a = np.asarray(x)
+    if a.dtype.kind in "iu":
+        return a.astype(object)
+    if a.dtype == object and a.size and all(isinstance(t, (int, np.integer)) and not isinstance(t, bool)
+                                            for t in a.flat):
+        return np.vectorize(int, otypes=[object])(a)
+    return None
+
+
+def abs_difference(a, b):
+    """|a - b| as floats, with integers subtracted exactly before the conversion: in floats 2**53 + 1 and
+    2**53 are the same number, so a difference of 1 between integer counts was reported as 0. Returns
+    (|a - b| as floats, the exact integer differences or None)."""
+    ia, ib = integer_values(a), integer_values(b)
+    if ia is not None and ib is not None:
+        d = np.abs(ia - ib)
+        return d.astype(float), d
+    return np.abs(as_numbers(a) - as_numbers(b)), None
+
+
 def no_evidence(what: str, *arrays) -> Result | None:
     """What to report instead of PASS when the values a check compared give no evidence (issue #118).
 

@@ -180,7 +180,8 @@ def run_mutants(specs, target, timeout: float = 120.0, limit: int | None = None,
     Raises RuntimeError when the specs do not pass on the unchanged code: a mutation run then says nothing.
     The target file is restored before this returns or raises. When the file is edited during the run, the run
     stops (EditedDuringRun), the edit is kept and the code from before the run is written to
-    `<target>.physverify-original`; physverify never writes over a change it did not make.
+    `<target>.physverify-original` (or `.physverify-original.1`, ... when that exists); physverify never writes
+    over a change or a recovery copy it did not make.
     """
     from .agent import run_specs_isolated
 
@@ -220,15 +221,22 @@ class EditedDuringRun(RuntimeError):
     """The target file was changed by someone else while mutants were being run."""
 
 
-def _backup_path(target: Path) -> Path:
-    return target.with_name(target.name + ".physverify-original")
+def _backup_path(target: Path, n: int = 0) -> Path:
+    return target.with_name(target.name + ".physverify-original" + (f".{n}" if n else ""))
 
 
 def _keep_both(target: Path, original: bytes) -> Path:
-    """Leave the edited file as it is and put the code from before the run next to it."""
-    backup = _backup_path(target)
-    backup.write_bytes(original)
-    return backup
+    """Leave the edited file as it is and put the code from before the run next to it, in a new file: a copy
+    left by an earlier interrupted run is never written over (`.physverify-original.1`, `.2`, ... are used)."""
+    n = 0
+    while True:
+        backup = _backup_path(target, n)
+        try:
+            with open(backup, "xb") as fh:
+                fh.write(original)
+            return backup
+        except FileExistsError:
+            n += 1
 
 
 def _check_unchanged(target: Path, last: bytes, original: bytes) -> None:

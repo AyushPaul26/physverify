@@ -79,6 +79,20 @@ def test_an_edit_made_during_the_run_is_never_overwritten(tmp_path, edit_after):
     assert len(seen) == edit_after  # nothing more was written after the edit was seen
 
 
+def test_an_earlier_recovery_copy_is_never_overwritten(tmp_path):
+    from physverify.mutate import EditedDuringRun, run_mutants
+
+    target, specs = _copy_example(tmp_path)
+    original = target.read_bytes()
+    earlier = tmp_path / "damped_oscillator.py.physverify-original"
+    earlier.write_bytes(b"earlier recovery copy")
+    with pytest.raises(EditedDuringRun, match="physverify-original.1"):
+        run_mutants(specs, target, 120, 1, lambda m: target.write_bytes(b"editor save"))
+    assert target.read_bytes() == b"editor save"
+    assert earlier.read_bytes() == b"earlier recovery copy"
+    assert (tmp_path / "damped_oscillator.py.physverify-original.1").read_bytes() == original
+
+
 def test_mutate_refuses_when_baseline_fails(tmp_path, capsys, monkeypatch):
     (tmp_path / "solver.py").write_text("X = 1.0\n", encoding="utf-8")
     (tmp_path / "verify_bad.py").write_text("def checks():\n    raise RuntimeError('broken spec')\n", encoding="utf-8")

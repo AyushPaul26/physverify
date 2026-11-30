@@ -48,6 +48,30 @@ def test_same_size_edit_with_bytecode_cache(tmp_path):
         sys.dont_write_bytecode = old
 
 
+def test_fresh_process_ignores_a_stale_pyc(tmp_path):
+    """A .pyc left from an earlier process, matching the edited source's size and mtime, must not be run."""
+    import json
+    import os
+    import py_compile
+    import subprocess
+    import sys
+
+    solver = tmp_path / "solver.py"
+    solver.write_text("def value(): return 1\n")
+    py_compile.compile(str(solver), invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    stamp = solver.stat().st_mtime_ns
+    solver.write_text("def value(): return 2\n")
+    os.utime(solver, ns=(stamp, stamp))
+    (tmp_path / "verify_value.py").write_text(
+        "from physverify import Check, Result\nfrom solver import value\n"
+        "def checks():\n    return [Check('limit', 'value',"
+        " lambda: Result('PASS' if value() == 1 else 'FAIL', str(value())))]\n")
+    out = subprocess.run([sys.executable, "-m", "physverify", "run", "verify_value.py", "--json", "-"],
+                         cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    check = json.loads(out.stdout)["checks"][0]
+    assert (check["status"], check["message"], out.returncode) == ("FAIL", "2", 1)
+
+
 def test_monte_carlo_value_going_to_zero():
     dts = [0.1, 0.05, 0.025, 0.0125]
     assert not check_step_independence(lambda dt: (3.0 * dt, 1e-4), dts).ok

@@ -77,10 +77,27 @@ def effective_floor(floor: float, scale: float, rel: float = 1e-13) -> float:
     return max(floor, rel * scale)
 
 
+def _check_band(tol_low, tol_high) -> None:
+    """A NaN band edge made every comparison with it False, so an order-1 fit passed a claim of 4. Infinity is
+    allowed: it removes that side of the band on purpose."""
+    for name, v in (("tol_low", tol_low), ("tol_high", tol_high)):
+        if not float(v) >= 0:
+            raise ValueError(f"{name} must be a number, not negative and not NaN, not {v}")
+
+
+def _error_sizes(errors) -> np.ndarray:
+    """|error| as floats. Complex errors keep their magnitude: casting to float dropped the imaginary part (with
+    only a ComplexWarning), so errors 1j, 2j became 0, 0 and were called EXACT."""
+    e = np.asarray(errors)
+    if np.iscomplexobj(e):
+        return np.abs(e).astype(float)
+    return np.abs(np.asarray(e, dtype=float))
+
+
 def _order_inputs(hs, errors, expected: float) -> tuple[np.ndarray, np.ndarray] | OrderResult:
     """Validate paired measurements before sorting them from coarse to fine."""
     hs = np.asarray(hs, dtype=float)
-    errs = np.abs(np.asarray(errors, dtype=float))
+    errs = _error_sizes(errors)
     if hs.ndim != 1 or errs.ndim != 1:
         return OrderResult(INCONCLUSIVE, "step sizes and errors must be one-dimensional", expected=expected)
     if hs.shape != errs.shape:
@@ -171,6 +188,7 @@ def check_order(
         raise ValueError(f"expected must be a positive, finite order, not {expected}")
     if not (math.isfinite(float(floor)) and float(floor) >= 0):
         raise ValueError(f"floor must be finite and not negative, not {floor}")
+    _check_band(tol_low, tol_high)
     measurements = _order_inputs(hs, errors, float(expected))
     if isinstance(measurements, OrderResult):
         return measurements
@@ -312,6 +330,7 @@ def check_order_mc(hs, errors, stderr, expected: float, *, tol_low: float = 0.3,
         tol_low = tol_high = tol
     if not 0.5 < level < 1:
         raise ValueError(f"level must be between 0.5 and 1, not {level}")
+    _check_band(tol_low, tol_high)
     h = np.asarray(hs, dtype=float).ravel()
     e = np.asarray(errors, dtype=float).ravel()
     s = np.asarray(stderr, dtype=float).ravel()

@@ -66,6 +66,8 @@ def check_ito_integrals(generate, ps=(None,), *, h: float = 1.0, rtol: float = 0
         if w.ndim != 2 or w.shape[0] == 0:  # 0 samples gave PASS (issue #118)
             return Result(INCONCLUSIVE, f"the generator returned {w.shape[0] if w.ndim else 0} samples of W at p={p}, so"
                                         " nothing was tested")
+        if w.shape[1] == 0:  # samples of zero noise terms: no identity or isometry is evaluated
+            return Result(INCONCLUSIVE, f"the generator returned W with 0 noise terms at p={p}, so nothing was tested")
         if i2 is None and i3 is None:  # with neither, no identity was evaluated (issue #118)
             return Result(INCONCLUSIVE, f"the generator returned neither I2 nor I3 at p={p}, so no identity was tested")
         for name, samples in (("W", w), ("I2", i2), ("I3", i3)):

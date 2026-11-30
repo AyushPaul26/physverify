@@ -3,9 +3,12 @@ name: major tag
 # Keeps the major tag (v0, later v1) on the newest release, so users who write
 # `uses: rcgiri-physics/physverify@v0` get fixes without editing their
 # workflow. Users who pin a full version (@v0.4.0) are not affected.
+# Runs after the publish workflow has succeeded (its tests passed and the upload
+# worked), so a failed release never becomes @v0.
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: [publish]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -17,7 +20,7 @@ permissions:
 
 jobs:
   move:
-    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -25,10 +28,16 @@ jobs:
           fetch-depth: 0
       - name: Point the major tag at the release
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          # for a run started by a release, head_branch is the release tag
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+          RELEASED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "not a release tag: $TAG"
+            echo "not a release tag: $TAG"  # also skips prereleases such as v1.0.0rc1
+            exit 1
+          fi
+          if [ -n "$RELEASED_SHA" ] && [ "$(git rev-parse "$TAG^{commit}")" != "$RELEASED_SHA" ]; then
+            echo "$TAG is not the commit the publish run released ($RELEASED_SHA)"
             exit 1
           fi
           major="${TAG%%.*}"

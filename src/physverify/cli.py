@@ -24,6 +24,8 @@ and 2 when a spec cannot be loaded. A spec is a Python file defining
 from __future__ import annotations
 
 import argparse
+import contextlib
+import os
 import sys
 from pathlib import Path
 
@@ -50,6 +52,31 @@ def expand_specs(patterns) -> list[str]:
     return specs
 
 
+@contextlib.contextmanager
+def _stdout_to_stderr(active: bool = True):
+    """While the block runs, send everything written to stdout to stderr: Python's print (sys.stdout) and also
+    native libraries and child processes, which write to file descriptor 1 directly. With --json -, stdout must
+    carry only the JSON document."""
+    if not active:
+        yield
+        return
+    with contextlib.redirect_stdout(sys.stderr):
+        try:
+            sys.__stdout__.flush()
+            sys.stderr.flush()
+            saved = os.dup(1)
+            os.dup2(2, 1)
+        except (OSError, AttributeError, ValueError):  # no usable descriptor 1 (pythonw, a replaced stdout)
+            yield
+            return
+        try:
+            yield
+        finally:
+            sys.stderr.flush()
+            os.dup2(saved, 1)
+            os.close(saved)
+
+
 def _cmd_run(args) -> int:
     from .checks import SKIP
     from .report import (
@@ -68,15 +95,12 @@ def _cmd_run(args) -> int:
     except FileNotFoundError as exc:
         print(f"physverify: {exc}", file=sys.stderr)
         return 2
-    import contextlib
-
     from .specscan import reference_notes
 
     outcomes = []
-    # with --json -, stdout carries only the JSON: what the code under test prints goes to stderr (Codex review)
-    quiet_stdout = contextlib.redirect_stdout(sys.stderr) if args.json == "-" else contextlib.nullcontext()
     for spec in args.specs:
-        with quiet_stdout:
+        # with --json -, stdout carries only the JSON: what the code under test prints goes to stderr
+        with _stdout_to_stderr(args.json == "-"):
             try:
                 checks = load_spec(spec)
             except Exception as exc:
@@ -183,7 +207,8 @@ def _cmd_scan(args) -> int:
             print(f"warning: {deprecation_message(probes)}", file=sys.stderr)
         with warnings.catch_warnings():  # said once above, in the command line's own words
             warnings.simplefilter("ignore", FutureWarning)
-            findings += probe(args.path, probes=probes, timeout=args.timeout)
+            with _stdout_to_stderr(args.json == "-"):
+                findings += probe(args.path, probes=probes, timeout=args.timeout)
     from .suppress import apply_baseline, apply_ignores, only_changed, write_baseline
 
     problems: list[str] = []

@@ -11,6 +11,7 @@ import ast
 import contextlib
 import functools
 import importlib
+import importlib.machinery
 import importlib.util
 import os
 import sys
@@ -132,6 +133,36 @@ def run_script(path, *, argv=(), stubs=None, inputs=None) -> tuple[dict, str]:
     return globs, out.getvalue()
 
 
+class _SourceOnlyLoader(importlib.machinery.SourceFileLoader):
+    """Compile the module from its .py file every time, never from a cached .pyc. A .pyc is trusted when the
+    source's mtime and size match what it recorded, so a same-size edit within the file system's mtime
+    resolution would otherwise run the old code, also in a fresh process."""
+
+    def get_code(self, fullname):
+        path = self.get_filename(fullname)
+        return self.source_to_code(self.get_data(path), path)
+
+
+class _SourceOnlyFinder:
+    """Find modules of the spec folders with _SourceOnlyLoader; everything else is left to the usual finders."""
+
+    def __init__(self, folders, roots):
+        self.folders, self.roots = folders, roots
+
+    def find_spec(self, fullname, path=None, target=None):
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+        if spec is None or type(spec.loader) is not importlib.machinery.SourceFileLoader:
+            return None
+        f = spec.origin
+        if "site-packages" in f or "dist-packages" in f:
+            return None
+        p = _resolved(f)
+        if not p or not _under(p, [_resolved(str(d)) for d in self.folders]) or _under(p, self.roots):
+            return None
+        spec.loader = _SourceOnlyLoader(fullname, f)
+        return spec
+
+
 def load_module_from_path(name: str, path, stubs=()):
     path = Path(path)
     if not path.is_file():
@@ -142,7 +173,7 @@ def load_module_from_path(name: str, path, stubs=()):
     old_flag = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
-        spec = importlib.util.spec_from_file_location(name, path)
+        spec = importlib.util.spec_from_file_location(name, path, loader=_SourceOnlyLoader(name, str(path)))
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
         try:
@@ -362,7 +393,8 @@ def spec_modules(folder: Path, own: dict):
     spec would import, or a check would later look up, the first folder's `solver` (issue #116). Inside the
     block, modules from every spec folder are hidden, the modules this spec imported earlier (`own`) are put
     back, and its folder comes first on sys.path. Modules imported inside the block are added to `own`, and
-    on exit sys.modules and sys.path are as they were.
+    on exit sys.modules and sys.path are as they were. Modules of the spec folders are compiled from their
+    source, never from a cached .pyc (see _SourceOnlyLoader).
     """
     _SPEC_FOLDERS.add(folder)
     saved_path = list(sys.path)
@@ -374,10 +406,14 @@ def spec_modules(folder: Path, own: dict):
     if str(folder) in sys.path:
         sys.path.remove(str(folder))
     sys.path.insert(0, str(folder))
+    finder = _SourceOnlyFinder(_SPEC_FOLDERS, roots)
+    sys.meta_path.insert(0, finder)
     importlib.invalidate_caches()
     try:
         yield
     finally:
+        if finder in sys.meta_path:
+            sys.meta_path.remove(finder)
         for n, m in list(sys.modules.items()):
             if spec_local(n, m, _SPEC_FOLDERS, roots):
                 if spec_local(n, m, [folder], roots):

@@ -14,11 +14,12 @@ or a sibling comparison can pass when both sides share the same mistake.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable, Iterable
 
 import numpy as np
 
-from .checks import FAIL, INCONCLUSIVE, PASS, Result, as_numbers
+from .checks import FAIL, INCONCLUSIVE, PASS, SKIP, Result, as_numbers, integer_values
 
 
 def _worst(got, ref, rtol: float, atol: float):
@@ -37,6 +38,13 @@ def _worst(got, ref, rtol: float, atol: float):
     err = np.abs(g - r)
     tol = atol + rtol * np.abs(r)
     excess = err - tol
+    gi, ri = integer_values(got), integer_values(ref)
+    if gi is not None and ri is not None:  # integers subtracted exactly: 2**53 + 1 against 2**53 differ by 1
+        gi, ri = np.broadcast_arrays(gi, ri)
+        exact = np.abs(gi - ri)
+        err = exact.astype(float)
+        within = np.vectorize(lambda d, t: d <= t, otypes=[bool])(exact, tol)  # int against float, compared exactly
+        excess = np.where(within, np.minimum(err - tol, 0.0), np.maximum(err - tol, np.finfo(float).tiny))
     if excess.size == 0:
         return -np.inf, 0.0, (), got, ref
     if not np.all(np.isfinite(err)):
@@ -78,7 +86,9 @@ def check_roundtrip(forward: Callable, inverse: Callable, inputs: Iterable, *, r
     """
     cases = []
     for x in inputs:
-        cases.append((repr(x) if np.ndim(x) == 0 else f"input of shape {np.shape(x)}", inverse(forward(x)), x))
+        # forward gets a copy: a function that changes its input in place made the reference change with it
+        cases.append((repr(x) if np.ndim(x) == 0 else f"input of shape {np.shape(x)}",
+                      inverse(forward(copy.deepcopy(x))), x))
     return _verdict("round trip inverse(forward(x)) = x", cases, rtol, atol)
 
 
@@ -93,7 +103,8 @@ def check_agree(a: Callable, b: Callable, inputs: Iterable, *, rtol: float = 1e-
     cases = []
     for x in inputs:
         args = x if isinstance(x, tuple) else (x,)
-        cases.append((repr(x), a(*args), b(*args)))
+        # each gets its own copy, so one that changes its input in place cannot change what the other sees
+        cases.append((repr(x), a(*copy.deepcopy(args)), b(*copy.deepcopy(args))))
     return _verdict(f"{names[0]} agrees with {names[1]}", cases, rtol, atol)
 
 
@@ -166,11 +177,14 @@ def check_unitary(matrix, *, atol: float = 1e-10) -> Result:
     return _verdict("unitarity M^H M = I", [("matrix", prod, np.broadcast_to(eye, prod.shape))], 0.0, atol)
 
 
-def _passes(outcome, rtol: float, atol: float) -> tuple[bool, str]:
-    """A test outcome as (passed, detail): a Result, a bool, or a (got, ref) pair compared within tolerance."""
+def _passes(outcome, rtol: float, atol: float) -> tuple[bool | None, str]:
+    """A test outcome as (passed, detail): a Result, a bool, or a (got, ref) pair compared within tolerance.
+    passed is None when nothing was tested: an INCONCLUSIVE or SKIP Result, or a pair with no values."""
     if isinstance(outcome, Result):
-        return outcome.ok, outcome.message
+        return (None if outcome.status in (INCONCLUSIVE, SKIP) else outcome.ok), outcome.message
     if isinstance(outcome, tuple) and len(outcome) == 2:
+        if int(np.broadcast(np.asarray(outcome[0]), np.asarray(outcome[1])).size) == 0:
+            return None, "no values to compare"
         excess, err, _where, _g, _r = _worst(outcome[0], outcome[1], rtol, atol)
         return excess <= 0, f"|difference| = {err:.3g}"
     return bool(outcome), ""
@@ -190,9 +204,11 @@ def vary_one(test: Callable, defaults: dict, changes: dict, *, rtol: float = 1e-
     solver, an inertia formula right for rectangles only, a factor that cancels for low-loss media.
     """
     ok, detail = _passes(test(**defaults), rtol, atol)
+    if ok is None:  # ([], []) passed "with each of 1 one-parameter changes" without comparing anything
+        return Result(INCONCLUSIVE, f"nothing was tested at the defaults {defaults}" + (f": {detail}" if detail else ""))
     if not ok:
         return Result(FAIL, f"fails already at the defaults {defaults}" + (f": {detail}" if detail else ""))
-    broken, tried = [], 0
+    broken, untested, tried = [], [], 0
     for name, values in changes.items():
         if name not in defaults:
             raise ValueError(f"{name} is not one of the default parameters")
@@ -202,10 +218,14 @@ def vary_one(test: Callable, defaults: dict, changes: dict, *, rtol: float = 1e-
                 ok, detail = _passes(test(**{**defaults, name: v}), rtol, atol)
             except Exception as exc:  # noqa: BLE001 - an exception fails that change, not the helper
                 ok, detail = False, f"{type(exc).__name__}: {exc}"
-            if not ok:
+            if ok is None:
+                untested.append(f"{name} = {v!r}")
+            elif not ok:
                 broken.append(f"{name} = {v!r}" + (f" ({detail})" if detail else ""))
     if broken:
         return Result(FAIL, f"passes at the defaults but fails when one parameter changes: {'; '.join(broken)}")
+    if untested:
+        return Result(INCONCLUSIVE, f"passes at the defaults, but nothing was tested with {'; '.join(untested)}")
     return Result(PASS, f"passes at the defaults and with each of {tried} one-parameter changes ({', '.join(changes)})")
 
 
