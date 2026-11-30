@@ -107,7 +107,7 @@ command = "physverify"
 args = ["mcp"]
 ```
 
-Give the tools full paths, or `project` as a full path: relative paths are taken from the folder the client started the server in. The server is also listed in the [official MCP registry](https://registry.modelcontextprotocol.io) as `io.github.rcgiri-physics/physverify`, for clients that install from it.
+Give the tools full paths, or `project` as a full path: relative paths are taken from the folder the client started the server in. The server is also listed in the [official MCP registry](https://registry.modelcontextprotocol.io) as `io.github.rcgiri-physics/physverify`, at version 0.9.1. Since the server is deprecated, that entry is no longer updated, and it goes when the server is removed in 0.11.0.
 
 ### Tools
 

@@ -48,7 +48,7 @@ check_quadrature(x, w, claimed=5, alpha=1, beta=0)         # FAIL: rule built fo
 check_stencil([-1, 1], [-1, 1], deriv=1)    # FAIL: 2 times the first derivative (the 1/2 is missing)
 ```
 
-Integer and `Fraction` weights are checked exactly. The moments are those of LeVeque, *Finite Difference Methods for ODEs and PDEs*, sec. 1.5.
+Integer (Python or NumPy) and `Fraction` offsets and weights are checked exactly: a moment of 1e-12 is not round-off there. The moments are those of LeVeque, *Finite Difference Methods for ODEs and PDEs*, sec. 1.5.
 
 ## Numerical fluxes
 

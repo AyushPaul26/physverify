@@ -14,6 +14,11 @@ The manufactured solution is a sum of two products of cosines with time factors 
 so its Laplacian and source are written by hand, independently of any solver. Its wave numbers make it
 satisfy the boundary condition: generic for Dirichlet, cos(m pi x) for zero flux, period 1 for periodic.
 
+For Dirichlet boundaries `check_laplacian` compares the interior nodes only, so `apply` may leave the
+boundary entries undefined (NaN); for zero flux and periodic boundaries every node is compared. A field
+returned as a complex array is compared by the size of the complex error: a real field stored as complex
+passes, and an imaginary part counts as error.
+
 Each message says where the largest error is on the finest grid: a corner, an edge, a face (3D) or the
 interior. That is where 2D and 3D codes most often go wrong: a corner not updated, or a Neumann ghost value
 taken from the wrong neighbour.

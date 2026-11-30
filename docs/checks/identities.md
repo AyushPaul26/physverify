@@ -29,7 +29,7 @@ Output:
 | `check_unitary(M)` | `M^H M = I`, for one matrix or a stack |
 | `fd_derivative`, `laplacian_fd` | the finite-difference helpers, for building your own identities |
 
-Values may be real or complex, scalars or arrays; a non-finite value is a FAIL.
+Values may be real or complex, scalars or arrays; a non-finite value is a FAIL. When integers are involved, the difference and the tolerance are computed exactly (2**53 + 1 and 2**53 differ by 1, which floating point cannot see). `check_agree` and `check_roundtrip` give each function its own copy of the input and copy each result as soon as it is returned, so a function that changes its input in place, or two functions that return the same buffer, cannot make the comparison pass.
 
 For a test that passes only at symmetric example values, for output of the right shape but the wrong size, and for stencils and numerical fluxes, see [Hidden defaults, scale, stencils and fluxes](defaults-scale-stencils.md).
 

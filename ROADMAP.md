@@ -30,7 +30,8 @@ Listed under "Unreleased" in the [changelog](CHANGELOG.md):
 - **New ways to run:** a declarative spec in `pyproject.toml`; compiled solvers through the command line (`physverify.bridge`); `physverify mutate`, which tests whether the specs catch small changes to the solver; an agent skill.
 - **`scan` in CI:** rule IDs, `# pv: ignore[RULE]` comments, a baseline file, SARIF and changed-files mode.
 - **A correctness round** after an outside review (issues #116 to #121): several specs in one run, the shape of what a solver returns, no PASS from empty or non-finite input, energy-drift and order edge cases, the Monte Carlo path design, scan suppression and `mutate` tracing.
-- **Deprecated:** `physverify mcp` (#123) and the six opt-in `scan --run` probes (#132), all to be removed in 0.11.0.
+- **Two pre-release audit rounds** (PRs #137 and #138): false verdicts in the order, MMS, tableau, heat, identity, integer, stencil, step-independence and time-grid checks; `--json -` keeps stdout to the JSON; `mutate` never overwrites a recovery copy; solvers are compiled from source, never from a stale `.pyc`.
+- **Deprecated:** `physverify mcp` (#123) and the six opt-in `scan --run` probes (#132), all to be removed in 0.11.0. The MCP registry entry is no longer updated (it stays at 0.9.1 until the server is removed).
 
 ## Open, in rough order
 

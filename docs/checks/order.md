@@ -17,7 +17,7 @@ Output:
 ## How the verdict is decided
 
 - The observed order is fitted on the finest resolutions (`fit_points`, default 4) whose errors are above the round-off floor.
-- **PASS** when it lies within `tol_low` below and `tol_high` above the expected order (defaults 0.3 and 1.0; `tol=` sets both). Higher than expected is allowed, because some problems superconverge.
+- **PASS** when it lies within `tol_low` below and `tol_high` above the expected order (defaults 0.3 and 1.0; `tol=` sets both). Higher than expected is allowed, because some problems superconverge. A NaN or negative band raises ValueError; `float("inf")` removes that side of the band. Complex errors count by their size.
 - **EXACT** when every error is below the floor (default 1e-12, scaled by the solution's size): the code reproduced the solution, so the order cannot be measured.
 - **INCONCLUSIVE** when fewer than two errors are above the floor. The message says so, and that coarser resolutions are needed.
 
