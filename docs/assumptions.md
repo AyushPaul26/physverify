@@ -25,6 +25,15 @@ The solver below should solve a spring, x'' = -omega² x, but has the sign of th
 
 Both order checks pass, because the code converges at second order, to the wrong equations. The energy check fails, because energy conservation comes from the physics and not from the code. **Always include at least one check that is independent of how the equations were typed in:** a conserved quantity, a known limit or an exact solution.
 
+## Known limits
+
+- **Coverage.** Fixed-step ODE solvers get the full treatment: manufactured solutions, reference solutions, conservation, patch tests and the Runge-Kutta table checks. PDEs are covered in selected cases: the 1D heat equation and Sod's shock tube in the benchmark, and the 2D and 3D heat equation in `physverify.heat`. `physverify.symbolic` derives PDE source terms with SymPy (optional), but does not run a whole PDE order study for you.
+- **Patch tests** need a manufactured solution the scheme reproduces exactly. Finding one is easy for explicit Runge-Kutta methods (a solution linear in t) and for a three-point stencil with forward Euler, and can be hard or impossible for other schemes. Studies that refine only the time step or only the grid isolate one kind of error to leading order only: the time-stepping error is itself smoothed by the discrete Laplacian, a cross term of order dt dx^2.
+- **The noise floor** in `check_order` is 1e-12, or 1e-13 times the size of the solution if that is larger (`physverify.order.effective_floor`). Round-off grows with the number of steps too, so very long runs may need a larger floor.
+- **Manufactured solutions need a way to add a source term.** A code without one needs a small adapter, and an adapter can itself be wrong.
+- **Monte Carlo order fits** (`check_order_mc`) assume new random paths for every step size; see [Order of convergence](checks/order.md).
+- No claim is made that physverify finds bugs outside the cases it was tested on.
+
 ## Checklist before trusting a PASS
 
 - Are the reference equations written from the physics (paper, textbook, notes), not copied from the code?

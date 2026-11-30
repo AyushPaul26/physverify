@@ -19,7 +19,7 @@ The solver function must have the form `integrate(source, y0, t_end, n_steps)`, 
 
 The spec checks the claimed order with a manufactured solution and against an independent solution of `reference_rhs`, and runs the exactness (`patch`) check, which holds for explicit Runge-Kutta methods; remove that check for other kinds of stepper. Until `reference_rhs` is written, every check reports ERROR.
 
-For PDE codes, Monte Carlo codes and Runge-Kutta tables there is no template yet; start from the examples in [`examples/`](../examples) and [docs/technical.md](technical.md).
+For PDE codes, Monte Carlo codes and Runge-Kutta tables there is no template yet; start from the examples in [`examples/`](../examples) and the [recipes](recipes.md).
 
 ## 2. GitHub Actions
 
