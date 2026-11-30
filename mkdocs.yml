@@ -67,13 +67,11 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Start here: start-here.md
-  - Getting started: getting-started.md
-  - A spec in pyproject.toml: declarative.md
-  - Compiled solvers (C, C++, Fortran, Julia): compiled.md
-  - Can the spec fail? physverify mutate: mutate.md
-  - How it works: how-it-works.md
-  - What a PASS means: assumptions.md
+  - Getting started:
+      - "Start here: install and try the demo": start-here.md
+      - Write your first solver check: getting-started.md
+      - How it works: how-it-works.md
+      - What a PASS means: assumptions.md
   - Checks with examples:
       - Manufactured solutions: checks/manufactured-solutions.md
       - Order of convergence: checks/order.md
@@ -88,29 +86,36 @@ nav:
       - Operator invariants: checks/operator-invariants.md
       - Numerical controls, paths and Ito integrals: checks/numerical-controls.md
       - Statistics and Monte Carlo: checks/statistics.md
-  - Convergence-study pitfalls: pitfalls.md
-  - Recipes: recipes.md
-  - Troubleshooting: troubleshooting.md
-  - Running physverify:
+  - Ways to run:
       - Command line: running/cli.md
-      - Scan rules: scan-rules.md
+      - A spec in pyproject.toml: declarative.md
+      - Compiled solvers (C, C++, Fortran, Julia): compiled.md
       - Continuous integration: ci.md
       - AI coding assistants: agent.md
-      - Checking an AI code review: ai-review.md
+      - "Can the spec fail? physverify mutate": mutate.md
       - Confirming one suspected defect: confirm.md
+      - Checking an AI code review: ai-review.md
+      - Scan rules: scan-rules.md
+  - Help:
+      - Recipes: recipes.md
+      - Convergence-study pitfalls: pitfalls.md
+      - Troubleshooting: troubleshooting.md
   - Reference:
       - API overview: api.md
       - API reference: reference/index.md
       - Patch test theory: patch.md
       - Ising checks: ising.md
-      - Technical details: technical.md
-  - Results on real code: results.md
-  - Held-out measurement plan: heldout-plan.md
-  - Confirmed by maintainers: confirmed.md
-  - Runge–Kutta table census: census.md
-  - Related work and credits: related-work.md
-  - Roadmap: roadmap.md
-  - Changelog: changelog.md
+  - Results:
+      - Results on real code: results.md
+      - Confirmed by maintainers: confirmed.md
+      - Runge–Kutta table census: census.md
+  - Project:
+      - Roadmap: roadmap.md
+      - Changelog: changelog.md
+      - Related work and credits: related-work.md
+      - Design notes:
+          - Held-out measurement plan: heldout-plan.md
+          - The roadmap until 2026-11: history/roadmap-2026-11.md
 
 extra:
   social:

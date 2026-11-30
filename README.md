@@ -6,7 +6,7 @@
 
 A simulation can run, give plausible numbers and still be wrong: a sign slip, a missing factor of 2, one coefficient copied with a digit dropped. Comparing with one stored answer rarely shows it, because nobody knows the exact answer for a real simulation. The mathematics still predicts things you can test: the error must shrink at the method's order, a manufactured solution must come back, an insulated domain must keep its heat, a Runge–Kutta table must satisfy its order conditions. physverify runs those tests and says in plain words what was tested and what came out: PASS, FAIL, EXACT or INCONCLUSIVE, with the numbers.
 
-Its strongest coverage is ODE time integration; PDEs are covered in selected cases (1D heat and transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. Current release: 0.9.1 (v0.9.1); actively developed, feedback welcome.
+Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. Current release: 0.9.1 (v0.9.1); actively developed, feedback welcome.
 
 ## Try it
 
@@ -81,26 +81,7 @@ Every example in the documentation is a small script in [`docs/examples/`](https
 
 ## With an AI coding assistant
 
-An assistant reading code on its own makes many claims, and reading cannot tell the right ones from the wrong ones. Of 119 claims five AI reviewers made about repositories that earlier testing had found clean, check runs showed 40 changed a result, 51 were real but minor and 10 were wrong; 18 stayed unsettled even after a check was attempted. A run against a reference from the physics is what separates them, when it can be built. Paste this into Claude Code, Codex, Cursor, Copilot or any assistant that can run commands, in the project's folder:
-
-```text
-Verify the numerical code in this project with physverify (pip install physverify; rules in
-https://github.com/rcgiri-physics/physverify/blob/main/AGENTS.md).
-1. Find the solvers and integrators and what they claim: the equations, the order of accuracy,
-   what is conserved, the coefficient tables and where they come from.
-2. Write each reference from the physics (README, paper, textbook), never from the code under
-   test, and tell me where every equation came from.
-3. The tests run this project's code. Run it only if I trust the project; otherwise use the
-   physverify sandbox (sandbox/README.md in the physverify repository) and ask me first.
-4. Test each claim as a pytest test in tests/: check_order for convergence order, an exact or
-   manufactured solution for the answer itself, physverify.butcher for coefficient tables,
-   a conservation check for what must be kept.
-5. When a check fails, suspect the test first (units, signs, time origin, step counts; see
-   docs/troubleshooting.md). Call it a bug only when a check fails against an independent reference.
-6. Do not change the solver. Report what was tested, what was not, and what each PASS covers.
-```
-
-[AGENTS.md](https://github.com/rcgiri-physics/physverify/blob/main/AGENTS.md) gives an assistant the rules and a table of which check answers which question. An assistant can run the checks itself with `physverify run` or pytest; the [guide](https://rcgiri-physics.github.io/physverify/agent/) also shows a Claude Code hook that runs them after every edit.
+An assistant reading code makes many claims, and reading cannot tell the right ones from the wrong ones: of 119 claims five AI reviewers made about repositories found clean earlier, check runs showed 10 were wrong and 18 stayed unsettled. A run against a reference from the physics decides. [Start here](https://rcgiri-physics.github.io/physverify/start-here/#with-an-ai-assistant) has a prompt to paste into Claude Code, Codex, Cursor or Copilot, [AGENTS.md](https://github.com/rcgiri-physics/physverify/blob/main/AGENTS.md) gives an assistant the rules, and the [assistant guide](https://rcgiri-physics.github.io/physverify/agent/) shows an agent skill and a hook that runs the checks after every edit.
 
 The checks run your project's Python code on your computer, so use them on projects you trust, or inside the [sandbox](https://github.com/rcgiri-physics/physverify/tree/main/sandbox).
 
@@ -110,7 +91,7 @@ Coefficient tables are copied by hand from papers into code, and one wrong digit
 
 - 791 of the 847 tables pass and 39 fail; each failure was reviewed by hand, and more than half are defects (the others are by design, harmless or still open).
 - Most defects show only when f depends on t (a stage at the wrong time, a missing ∂f/∂t term) or only in the error estimate, so a test on y′ = λy passes. Test with a time-dependent problem too.
-- 23 defect reports were sent to the libraries: 5 confirmed by the maintainers, 2 with fixes in review, 16 waiting for a reply. A library is named here only after its maintainers confirm.
+- 23 defect reports were sent to the libraries. By 2026-11-21, 5 were confirmed by the maintainers, 2 had fixes in review and 16 were waiting for a reply; since then RungeKutta.jl and marco have confirmed and fixed theirs. A library is named here only after its maintainers confirm.
 
 [The census page](https://rcgiri-physics.github.io/physverify/census/) has the method, the outcomes and what was not covered. The tables themselves are published as a separate dataset, [runge-kutta-catalog](https://github.com/rcgiri-physics/runge-kutta-catalog) ([doi:10.5281/zenodo.24412889](https://doi.org/10.5281/zenodo.24412889)): every table with its library, version and source, the methods compared with their first published sources, 88 Rosenbrock tables, and scripts that re-check each one with physverify. The counts hold for these libraries only; they are not an error rate for numerical software.
 
@@ -122,7 +103,7 @@ Three examples. [The full record](https://rcgiri-physics.github.io/physverify/co
 - **[OrdinaryDiffEq.jl](https://github.com/SciML/OrdinaryDiffEq.jl/issues/5001):** one node of the 12th-order Feagin table was stored as 2 instead of 0.2, so on a time-dependent problem the method converged at first order. A maintainer confirmed it, and it is fixed ([PR #5002](https://github.com/SciML/OrdinaryDiffEq.jl/pull/5002)).
 - **[SUNDIALS](https://github.com/LLNL/sundials/issues/1083):** in the symplectic `SPRKStep` integrator, a time-dependent force made every table first order. A maintainer reproduced it independently and proposed the fix ([response](https://github.com/llnl/sundials/issues/1083#issuecomment-7022495963)).
 
-These show that the defects were real; they are not a bug rate for physics code.
+These show that the defects were real; they are not a bug rate for physics code. qmat and exponax-spde run physverify checks in their own tests.
 
 ## How well it works
 
@@ -132,13 +113,16 @@ These show that the defects were real; they are not a bug rate for physics code.
 
 ## Also included
 
+- **A spec without Python:** `[[tool.physverify.ode]]` tables in `pyproject.toml` name the solver, its claimed order and the equations as text ([declarative specs](https://rcgiri-physics.github.io/physverify/declarative/)).
+- **Compiled solvers** (C, C++, Fortran, Julia) through their command line ([guide](https://rcgiri-physics.github.io/physverify/compiled/)).
+- `physverify mutate` changes the solver one small step at a time and reports which changes the specs catch, so you can see whether your checks can fail ([guide](https://rcgiri-physics.github.io/physverify/mutate/)).
 - `physverify confirm` records one suspected defect, its reference and the run that settles it, with a fixed verdict rule ([guide](https://rcgiri-physics.github.io/physverify/confirm/)).
 - `physverify scan PATH` reads source code without running it and flags a fixed set of patterns worth a closer look; a clean scan means only that those patterns were not found ([command line](https://rcgiri-physics.github.io/physverify/running/cli/)).
 - `physverify references` lists exact reference solutions, and the [sandbox](https://github.com/rcgiri-physics/physverify/tree/main/sandbox) runs code you did not write without network access.
 
 ## Limits
 
-Strongest for ODE time integration; PDE checks cover selected 1D cases so far. Your code needs a way to add a source term for manufactured solutions, or a small wrapper that can itself be wrong. A PASS means these checks found nothing wrong; it does not prove the simulation correct, and it is only as independent as the reference you wrote: see [What a PASS means](https://rcgiri-physics.github.io/physverify/assumptions/).
+Strongest for ODE time integration; PDE checks cover selected cases so far (the heat equation in 1D, 2D and 3D, and 1D transport). Your code needs a way to add a source term for manufactured solutions, or a small wrapper that can itself be wrong. A PASS means these checks found nothing wrong; it does not prove the simulation correct, and it is only as independent as the reference you wrote: see [What a PASS means](https://rcgiri-physics.github.io/physverify/assumptions/).
 
 ## Contributing, citing, licence
 

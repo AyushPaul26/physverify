@@ -12,7 +12,7 @@ This wording is fixed. Use it, unchanged, wherever the project describes itself:
 
 - **Name:** `physverify`, all lower case, for the package, the import, the command, the repository and the GitHub Action.
 - **Scope:** code verification in the sense of Roache and of Oberkampf and Roy: does the code solve its equations correctly? Not validation against experiment, and not uncertainty quantification. The strongest coverage is ODE time integration; PDEs are covered in selected cases.
-- **The main way in** is verifying simulation code with reusable checks (Python, CLI, pytest, CI). `physverify confirm` (one suspected defect), `physverify scan` (reading without running) and the MCP server are helpers, documented on their own pages. In every case the reference comes from the physics, never from the code under test.
+- **The main way in** is verifying simulation code with reusable checks (Python, CLI, pytest, CI). `physverify confirm` (one suspected defect), `physverify scan` (reading without running) and the MCP server (deprecated) are helpers, documented on their own pages. In every case the reference comes from the physics, never from the code under test.
 - New studies and new kinds of checks fit under this description. They add examples and evidence; they do not change the description. The GitHub Action and the MCP server have their own short descriptions that say what each one does.
 
 ## Help wanted
@@ -23,7 +23,7 @@ This wording is fixed. Use it, unchanged, wherever the project describes itself:
 4. **Adapters for common solver styles,** for example a SciPy `solve_ivp`-style function, or a solver that writes its output to files.
 5. **Documentation:** a step that confused you, a missing example, a typo. Small pull requests are welcome.
 6. **Exact reference solutions** from your field (with a citation), for `physverify.references`.
-7. **Run `physverify scan` on code you know** and tell us about every WARN: real, harmless, or a false alarm. This is how each check gets a false-alarm rate on real code (see "Test each feature on as many repositories as possible" in [ROADMAP.md](ROADMAP.md)).
+7. **Run `physverify scan` on code you know** and tell us about every WARN: real, harmless, or a false alarm. This is how each check gets a false-alarm rate on real code (see "Test each feature on as many repositories as possible" in the [roadmap until 2026-11](docs/history/roadmap-2026-11.md)).
 
 8. **An AI review run, with any model you have (free tiers are fine).** Pick a public physics repository with a bug that its maintainers have since fixed and that is documented in an issue or commit. Export the commit before the fix without its history (`git archive <commit> | tar -x -C review/`), open a new chat, and give the model read-only access with exactly this prompt:
 
@@ -48,4 +48,6 @@ python -m pytest -q
 
 - `tests/test_seeded_bugs.py` requires the committed tables in `results/` to match a fresh run, and `tests/test_figures.py` does the same for the figures. If your change alters them on purpose, run `python scripts/reproduce_all.py` and commit the new files (see [results/README.md](results/README.md)).
 - `tests/test_docs_examples.py` re-runs every example in `docs/examples/` and compares its output with `docs/examples/output/`.
+- The installed package, `src/physverify/`, holds only the checks and imports only NumPy at import time. The benchmark (seeded-bug problems, adapters, detection tables, mutation runs) is in `benchmark/pvbench/` and is not installed.
+- Where things are in `src/physverify/`: `order.py` (observed order and the PASS/FAIL rules), `mms.py` and `studies.py` (manufactured, reference, invariant and patch studies), `butcher.py` (Runge-Kutta, Rosenbrock, IMEX and dense-output order conditions), `heat.py`, `longtime.py`, `operators.py`, `identities.py`, `quantities.py`, `fluxes.py` and `stencils.py` (the other check families), `references.py` (exact references), `stochastic/` (Ising and Ito checks), `loaders.py` (importing other people's code), `report.py`, `cli.py` and `pytest_plugin.py` (running specs), `declarative.py` (specs in `pyproject.toml`), `bridge.py` (compiled solvers), `mutate.py`, `confirm.py` and `smoke.py` (the commands of the same name), and `scan.py` with `stages/` and `probing/` (`physverify scan`).
 - Before adding a new kind of check, open an issue first. New checks should deepen what exists (ODE and PDE time integration, convergence, conservation) rather than widen the scope; see the principles in [ROADMAP.md](ROADMAP.md).

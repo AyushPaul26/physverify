@@ -8,7 +8,82 @@ To test physverify itself, 37 bugs were added one at a time to five small solver
 - **No false alarms** on the bug-free versions.
 - For the Monte Carlo checks, all 21 seeded bugs were caught, with no false alarms.
 
-The bugs and the checks were written by the same person, so these numbers show the tool works as designed. They are not a promise about bugs in other people's code. The tables are in [Technical details](technical.md).
+The bugs and the checks were written by the same person, so these numbers show the tool works as designed. They are not a promise about bugs in other people's code. The details follow; `python scripts/reproduce_all.py` regenerates every table.
+
+### The benchmark in detail
+
+37 bugs are injected one at a time into five small solvers: a projectile with drag, a double pendulum, the Kepler problem, the 1D heat equation and Sod's shock tube (1D Euler equations). Every check is run on each bug. The results are in four files:
+
+- [results/detection_matrix.md](../results/detection_matrix.md): the full table.
+- [results/bug_catalogue.md](../results/bug_catalogue.md): for each bug, the change, the expected symptom, the predicted checks and the observed checks.
+- [results/detection_matrix_details.md](../results/detection_matrix_details.md): the message from every check.
+- [results/heat1d_by_check.md](../results/heat1d_by_check.md): a separate table for the heat solver, whose checks refine the step and the grid in different ways.
+
+| | Count |
+|---|---|
+| Bugs seeded | 37 |
+| Flagged by at least one check | 37 |
+| Missed by every check | 0 (the last two, in the Sod solver, were closed by checks added for them; see below) |
+| False alarms on the 5 bug-free baselines | 0 |
+| Flagged by `mms` / `reference` / `invariant` / `limit` / `patch` | 27 / 28 / 22 / 14 / 27 |
+| Flagged by one family alone | `reference` 2, `invariant` 2, `limit` 2, `patch` 3, all others 0 |
+
+**Reproducing it.** The checks are deterministic. `tests/test_seeded_bugs.py` reruns every check and requires that `detection_matrix.md` and `bug_catalogue.md` match the committed files exactly. Two commands regenerate the tables:
+
+```bash
+PYTHONPATH=src:benchmark python -m pvbench.matrix results/detection_matrix.md
+PYTHONPATH=src:benchmark python -m pvbench.compare results/comparison.md
+```
+
+**Against ordinary tests.** [results/comparison.md](../results/comparison.md) runs the same 37 bugs through four strategies. "Plain tests" means one run per case, compared with a reference or a known value within a tolerance: 0.1% for the ODE problems, 1% for the heat solver, and 5% in L1 for Sod.
+
+| Strategy | Bugs caught | False alarms | Runtime on the author's laptop |
+|---|---|---|---|
+| plain tests | 27 of 37 | 0 of 5 | 26 s |
+| `reference` only | 28 of 37 | 0 of 5 | 42 s |
+| `mms` only | 27 of 37 | 0 of 5 | 23 s |
+| all five families | 37 of 37 | 0 of 5 | 76 s |
+
+The plain tests missed ten bugs. Most only show on forced or backward-moving runs, are small (a 0.1% range error, gravitational softening), or keep the scheme's order. A tighter tolerance would catch more of them. The difficulty is choosing it: the order studies need no tolerance on the error itself, only on the order.
+
+How to read this:
+
+- **Same author.** The bugs and the checks were written by the same person (the author). The predicted detections and symptoms come from reasoning, not from tuning. This measures these 37 bugs. It is not an estimate of how many real-world bugs would be caught.
+- **`mms` and `reference` overlap heavily.** `mms` sees two bugs that `reference` does not:
+  - `quad_drag_abs_vx` is wrong only when the projectile moves backwards, and a single forward trajectory never reaches it.
+  - `rk4_stage4_time` is visible only when the right-hand side depends on time, and the free pendulum does not.
+- **`limit` catches two bugs nothing else does.** These are the landing point not being interpolated and the launch angle not being converted to radians. Both live in the code around the integrator, not in it.
+- **`patch` catches three bugs alone.** Each one adds an error of the same order as the scheme's own, so every order-of-convergence check accepts it:
+  - `heat1d/extra_time_step`
+  - `heat1d/source_time_shift`
+  - `projectile/euler_extra_step`
+- **Not independent evidence.** The heat patch test was added after `extra_time_step` was the one miss in the first version of the table. The ODE patch test and the other two order-preserving bugs were added together, after the heat result. So these three detections are not independent evidence. They show that the mechanism works as designed. [patch test theory](patch.md) states exactly what the patch check assumes and proves.
+- **Sod: two predictions were wrong, and two bugs were missed until checks were added for them.** The predictions and symptoms were written before the checks were run, and the catalogue records where they turned out wrong:
+  - `nonconservative_momentum` was predicted to fail the Sod reference check. Its observed order fell from 0.63 to 0.43, still inside the wide band a discontinuous solution needs, so only the conservation check flags it.
+  - `wave_speed_without_sound` (Rusanov dissipation without the sound speed) was predicted to oscillate. On Sod's problem it stayed stable and was slightly more accurate, so the first checks missed it. An acoustic wave in a fluid at rest now exposes it: with u = 0 the dissipation vanishes and the scheme is unstable.
+  - `reflective_boundary` cannot show before a wave reaches a boundary, and none does in Sod's problem by the measurement time. An acoustic pulse sent out through the open end now exposes it.
+  - These two checks were written after the two bugs were known to be missed, so like the patch tests above they are not independent evidence; they show that a problem chosen for the mechanism finds it.
+- **Order studies on discontinuous solutions are weak.** Sod's L1 order is only known to lie between about 0.5 and 1. That band is too wide to catch a change from 0.63 to 0.43. The exact conservation check is the stronger test there.
+- **A built-in blind spot, shown on purpose.** A manufactured solution built from the code's own right-hand side hides a wrong right-hand side. `tests/test_mms.py` demonstrates this.
+
+### Monte Carlo checks: the 2D Ising model
+
+Monte Carlo codes have no step size and give random output, so they need a different kind of check. `physverify.stochastic` implements the [design notes](https://github.com/rcgiri-physics/physverify/blob/main/docs/plan_ising.md); [docs/ising.md](ising.md) describes the interface and the checks.
+
+- **Exact references.** These are complete enumeration (L up to 5), Kaufman's finite-torus partition function, and Onsager's infinite-lattice energy. The three routes were cross-checked against each other first: log Z agrees to about 1e-15, and the energies agree to 1e-11 away from T_c.
+- **Checks.** Three are exact:
+  - `bookkeeping`: tracked energy against the lattice;
+  - `scripted_rng`: the code's sweeps against a trusted reference replaying the same random numbers;
+  - `reproducibility`.
+
+  Six are statistical, each with a false-alarm rate of 0.001: exact energy and \|m\| distributions, moments, the acceptance rule, symmetry, equilibration and reported error bars.
+- **Seeded bugs.** There are 21 bugs plus one equivalent mutant over four algorithms: Metropolis, heat bath, checkerboard and Wolff. The predictions for the first 20 were committed before any bug was run; `field_counted_twice` was added later, after it turned up in a real code. All 21 bugs are flagged, and none of the 4 bug-free samplers fails. 76 predicted detections happened, 1 did not, and 11 happened unpredicted. See [results/ising_matrix.md](../results/ising_matrix.md) and [results/ising_scorecard.md](../results/ising_scorecard.md).
+  - **Equivalent mutant.** It rejects moves with dE = 0, which keeps the correct distribution. The dynamics checks catch it and the distribution check does not, as intended. These two checks were extended to h = 0 after a unit test showed they could not see it in a field, so that detection is not blind.
+- **Calibration** ([results/ising_calibration.md](../results/ising_calibration.md)). This uses 1000 bug-free replicate runs.
+  - At check level, the FAIL rate at alpha = 0.05 is 1.8% to 3.2%.
+  - Single comparisons are rejected 4.4% to 6.0% of the time at a nominal 5%. At T_c the rate is 5.95%, slightly above nominal, so error bars there are a little small.
+  - Power curves show most bugs flagged from 10 sweeps per chain on. `sweep_skips_last_row` is the exception, at 60% to 75%.
+- **Limits.** All of this is on small lattices (L = 4, one comparison at L = 8). The optional scaling check is not built, and a full matrix run takes about half an hour.
 
 ## Public repositories
 

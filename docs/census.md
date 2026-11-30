@@ -26,6 +26,8 @@ Runge–Kutta coefficients are copied by hand from papers into code. One wrong d
 | Fix in review | 2 |
 | Waiting for a reply | 16 |
 
+**Since 2026-11-21** (checked 2026-11-30): two more reports were confirmed and fixed, [RungeKutta.jl #54](https://github.com/JuliaGNI/RungeKutta.jl/issues/54) (`TableauRK42`: a₄₃ = 1 instead of 2, so order 1; fixed in [PR #56](https://github.com/JuliaGNI/RungeKutta.jl/pull/56)) and [marco #194](https://github.com/marco-compiler/marco/issues/194) (Cash-Karp: two weights with a wrong digit, so the method does not converge; fixed in [PR #195](https://github.com/marco-compiler/marco/pull/195)). The table above is not yet recounted; the next census refresh will recount every report from its own source.
+
 A library is named here only after its maintainers confirm; the list is updated as replies arrive. Questions about a table's source and reports that turned out to be duplicates or already fixed are not counted. Earlier, [qmat #23](https://github.com/Parallel-in-Time/qmat/issues/23) led qmat to run `physverify.butcher` in its own CI.
 
 ## Not covered
