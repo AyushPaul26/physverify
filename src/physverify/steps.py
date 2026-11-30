@@ -31,6 +31,9 @@ def check_step_independence(run, dts, *, rtol: float = 0.05, z: float = 4.0) -> 
     dts = sorted((float(d) for d in dts), reverse=True)
     if len(dts) < 3:
         raise ValueError("check_step_independence needs at least three time steps")
+    if not all(np.isfinite(d) and d > 0 for d in dts) or len(set(dts)) < len(dts):
+        # [1, 1, 1] ran one step three times and passed as "does not depend on the time step" (Codex review)
+        raise ValueError(f"the time steps must be different, positive and finite; got {dts}")
     vals, errs = [], []
     for dt in dts:
         out = run(dt)
