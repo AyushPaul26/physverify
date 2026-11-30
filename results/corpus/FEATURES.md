@@ -50,7 +50,7 @@ Sampling was done by the author with an AI assistant, with a fixed random seed; 
 
 ### `physverify scan --run` probes (2026-10-26)
 
-From the full sweep of the 626 tested commits in the sandbox, with the rules as of 2026-10-26: 613 repositories finished, 13 reached the 10-minute limit (SKIP, not passed); 444 minutes in all, median 8 s per repository. In 259 repositories at least one module did not import, mostly for a third-party package or a compiled extension the bare clone does not have (K16 pyroomacoustics needs its C++ `libroom`); those modules are SKIP. "Applies to" for siblings, known and monotone is a static pre-pass that reads the code.
+From the full sweep of the 626 tested commits in the sandbox, with the rules as of 2026-10-26: 613 repositories finished, 13 reached the 10-minute limit (SKIP, not passed); 444 minutes in all, median 8 s per repository. In 259 repositories at least one module did not import, mostly for a third-party package or a compiled extension the bare clone does not have (one needs its own C++ extension built first); those modules are SKIP. "Applies to" for siblings, known and monotone is a static pre-pass that reads the code.
 
 | Probe | Applies to | WARN (repositories) | NOTE (repositories) | Checked by hand |
 |---|---|---|---|---|
