@@ -168,7 +168,7 @@ UNSUPPORTED_PROTOCOL_VERSION = -32022
 
 DEPRECATION_ISSUE = "https://github.com/rcgiri-physics/physverify/issues/123"
 DEPRECATION = (
-    "physverify mcp is deprecated and planned for removal in physverify 0.11.0. "
+    "physverify mcp is deprecated and planned for removal in 0.11.0. "
     "Run the checks with `physverify run` or pytest instead (see AGENTS.md). "
     f"If you use this server, please say so at {DEPRECATION_ISSUE}"
 )

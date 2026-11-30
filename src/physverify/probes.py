@@ -61,7 +61,7 @@ def deprecation_message(probes) -> str:
     if not old:
         return ""
     return (f"the probe{'s' if len(old) > 1 else ''} {', '.join(old)} {'are' if len(old) > 1 else 'is'} deprecated "
-            f"and planned for removal in physverify 0.11.0: none found a real defect in the corpus sweep. "
+            f"and planned for removal in 0.11.0: none found a real defect in the corpus sweep. "
             f"smoke and branches stay. If you use {'them' if len(old) > 1 else 'it'}, please say so at {DEPRECATION_ISSUE}")
 
 # functions that write, plot, fetch or start things are not called

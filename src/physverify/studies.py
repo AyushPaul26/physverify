@@ -187,7 +187,7 @@ def time_grid_check(times_of_run: Callable, t_start: float, t_stop: float, ns, *
         # Tolerances are bounded by the step: one relative to the clock reading (tol * |t|) grew past h at a large
         # time origin (t = 1e9, h = 0.125), and a clock that never moved passed. Round-off is a few units in the
         # last place of the clock reading per step.
-        ulp = float(np.spacing(scale))
+        ulp = float(np.spacing(max(abs(t_start), abs(t_stop))))  # round-off of the readings (2**-50 is exact near 0)
         end_tol = max(min(tol * scale, 1e-3 * h), (n + 1) * ulp)
         step_tol = 1e-6 * h + 4 * ulp
         if not max(end_tol, step_tol) < 0.25 * h:
@@ -211,7 +211,7 @@ def time_grid_check(times_of_run: Callable, t_start: float, t_stop: float, ns, *
         return Result(FAIL, "; ".join(bad))
     if unresolved:
         what = ("; the other step sizes passed" if len(unresolved) < len(ns) else "")
-        return Result(INCONCLUSIVE, f"at times near {scale:g} the clock cannot resolve the step {', '.join(unresolved)}"
+        return Result(INCONCLUSIVE, f"at times near {max(abs(t_start), abs(t_stop)):g} the clock cannot resolve the step {', '.join(unresolved)}"
                                     f" in double precision, so the time grid was not tested there{what}")
     return Result(PASS, f"ends at t={t_stop:g} with the expected number of steps for every h tested")
 

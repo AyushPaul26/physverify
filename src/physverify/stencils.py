@@ -18,11 +18,18 @@ from .checks import FAIL, PASS, Result
 
 
 def _exact(x) -> bool:
-    return isinstance(x, (int, Fraction)) and not isinstance(x, bool)
+    return isinstance(x, (int, np.integer, Fraction)) and not isinstance(x, (bool, np.bool_))
+
+
+def _plain(values) -> list:
+    """NumPy integers as Python ints, so offsets given as np.array([0, 1]) are exact like a list (they switched a
+    rational stencil to the approximate comparison); everything else unchanged."""
+    return [int(v) if isinstance(v, np.integer) else v for v in np.asarray(values, dtype=object).ravel()]
 
 
 def stencil_moments(offsets, weights, upto: int) -> list:
     """Taylor moments m_0..m_upto of a stencil; exact when offsets and weights are integers or Fractions."""
+    offsets, weights = _plain(offsets), _plain(weights)
     exact = all(map(_exact, weights)) and all(map(_exact, offsets))
     out = []
     for n in range(upto + 1):
@@ -34,6 +41,7 @@ def stencil_moments(offsets, weights, upto: int) -> list:
 def stencil_order(offsets, weights, deriv: int, *, tol: float = 1e-10, max_order: int = 20):
     """(scale, order): m_deriv (1 for a consistent stencil) and the order of accuracy, or (m_deriv, None)
     when a lower moment is nonzero (the stencil does not approximate this derivative)."""
+    offsets, weights = _plain(offsets), _plain(weights)
     if len(offsets) != len(weights):
         raise ValueError("offsets and weights differ in length")
     m = stencil_moments(offsets, weights, deriv + max_order)
@@ -58,6 +66,9 @@ def check_stencil(offsets, weights, deriv: int, *, claimed: int | None = None, d
     exactly. FAIL for a lower moment that is not zero, a scale other than 1 (a missing factor such as 1/2),
     or an order below `claimed`.
     """
+    offsets, weights = _plain(offsets), _plain(weights)
+    if isinstance(divisor, np.integer):
+        divisor = int(divisor)
     # integers and Fractions are always finite, and may be too large for a float
     if not all(_exact(x) or isfinite(float(x)) for values in ((divisor,), offsets, weights) for x in values):
         return Result(FAIL, "the stencil offsets, weights and divisor must be finite")

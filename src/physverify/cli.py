@@ -24,6 +24,7 @@ and 2 when a spec cannot be loaded. A spec is a Python file defining
 from __future__ import annotations
 
 import argparse
+import atexit
 import contextlib
 import os
 import sys
@@ -52,29 +53,53 @@ def expand_specs(patterns) -> list[str]:
     return specs
 
 
-@contextlib.contextmanager
-def _stdout_to_stderr(active: bool = True):
-    """While the block runs, send everything written to stdout to stderr: Python's print (sys.stdout) and also
-    native libraries and child processes, which write to file descriptor 1 directly. With --json -, stdout must
-    carry only the JSON document."""
-    if not active:
-        yield
-        return
-    with contextlib.redirect_stdout(sys.stderr):
-        try:
-            sys.__stdout__.flush()
-            sys.stderr.flush()
-            saved = os.dup(1)
-            os.dup2(2, 1)
-        except (OSError, AttributeError, ValueError):  # no usable descriptor 1 (pythonw, a replaced stdout)
-            yield
+class _JsonStdout:
+    """With --json -, stdout must hold exactly one JSON document.
+
+    In a real process, file descriptor 1 is pointed at stderr from here until the process exits, and the JSON is
+    written to a saved copy of the original stdout. So nothing else reaches stdout: not print, not native libraries
+    or child processes writing to descriptor 1, not text left in sys.__stdout__'s buffer, not atexit handlers (each
+    of these broke the JSON at some point). When the caller has replaced sys.stdout (pytest's capsys, an embedding
+    program), that object is their stdout, and the JSON is printed to it."""
+
+    def __init__(self, active: bool):
+        self.fd = None
+        self.active = active
+        if not active or sys.__stdout__ is None or sys.stdout is not sys.__stdout__:
             return
         try:
-            yield
-        finally:
-            sys.stderr.flush()
-            os.dup2(saved, 1)
-            os.close(saved)
+            sys.__stdout__.flush()
+            saved = os.dup(1)
+            os.dup2(2, 1)
+        except (OSError, ValueError, AttributeError):  # no usable descriptor 1 (pythonw)
+            return
+        self.fd = saved
+        atexit.register(self._restore)
+
+    def quiet(self):
+        """Python's print goes to stderr while user code runs (also when sys.stdout was replaced)."""
+        return contextlib.redirect_stdout(sys.stderr) if self.active else contextlib.nullcontext()
+
+    def write(self, text: str) -> None:
+        if self.fd is None:
+            print(text)
+            return
+        data = (text + "\n").encode("utf-8")
+        while data:
+            data = data[os.write(self.fd, data):]
+
+    def _restore(self) -> None:
+        """At exit, after the program's own atexit handlers: flush what is left (to stderr), then give the
+        process its stdout back."""
+        try:
+            sys.__stdout__.flush()
+        except (OSError, ValueError, AttributeError):
+            pass
+        try:
+            os.dup2(self.fd, 1)
+            os.close(self.fd)
+        except OSError:
+            pass
 
 
 def _cmd_run(args) -> int:
@@ -98,9 +123,9 @@ def _cmd_run(args) -> int:
     from .specscan import reference_notes
 
     outcomes = []
+    out = _JsonStdout(args.json == "-")  # with --json -, stdout carries only the JSON
     for spec in args.specs:
-        # with --json -, stdout carries only the JSON: what the code under test prints goes to stderr
-        with _stdout_to_stderr(args.json == "-"):
+        with out.quiet():
             try:
                 checks = load_spec(spec)
             except Exception as exc:
@@ -114,7 +139,7 @@ def _cmd_run(args) -> int:
             print(f"physverify: note: {note}", file=sys.stderr)
     source = ", ".join(str(Path(s)) for s in args.specs)
     if args.json == "-":
-        print(to_json(outcomes, source))
+        out.write(to_json(outcomes, source))
     else:
         if not args.quiet:
             print(to_text(outcomes))
@@ -201,13 +226,14 @@ def _cmd_scan(args) -> int:
     findings, unparsed = scan(args.path, stages=[s for s in stages if s in STAGES])
     count = len(python_files(args.path))
     probes = [s for s in stages if s in PROBES]
+    out = _JsonStdout(args.json == "-" and bool(probes))  # the probes run the code under test
     if probes:
         print("physverify: --run calls the code; use it only on code you trust or inside the sandbox", file=sys.stderr)
         if deprecation_message(probes):
             print(f"warning: {deprecation_message(probes)}", file=sys.stderr)
         with warnings.catch_warnings():  # said once above, in the command line's own words
             warnings.simplefilter("ignore", FutureWarning)
-            with _stdout_to_stderr(args.json == "-"):
+            with out.quiet():
                 findings += probe(args.path, probes=probes, timeout=args.timeout)
     from .suppress import apply_baseline, apply_ignores, only_changed, write_baseline
 
@@ -241,7 +267,7 @@ def _cmd_scan(args) -> int:
     if args.json:
         text = json.dumps({**to_dict(findings, unparsed), "files_scanned": count}, indent=1)
         if args.json == "-":
-            print(text)
+            out.write(text)
         else:
             Path(args.json).write_text(text, encoding="utf-8")
     if args.json != "-":

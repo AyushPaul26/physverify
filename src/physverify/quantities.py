@@ -12,17 +12,23 @@ pint is optional: physverify imports it only when a value carries units, so code
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import numpy as np
 
-from .checks import FAIL, INCONCLUSIVE, PASS, Result, as_numbers, integer_values
+from .checks import (
+    FAIL,
+    INCONCLUSIVE,
+    PASS,
+    Result,
+    as_numbers,
+    exact_comparison,
+    exact_values,
+)
 
 
 def _has_units(x) -> bool:
     return hasattr(x, "units") and hasattr(x, "magnitude") and hasattr(x, "dimensionality")
-
-
-def _integers(x):
-    return integer_values(x)
 
 
 def compare_quantities(value, expected, *, rtol: float = 1e-8, atol=0.0) -> Result:
@@ -60,12 +66,16 @@ def compare_quantities(value, expected, *, rtol: float = 1e-8, atol=0.0) -> Resu
         return Result(FAIL, f"shapes differ: value {v.shape}, reference {e.shape}")
     if not (np.all(np.isfinite(v)) and np.all(np.isfinite(e))):
         return Result(FAIL, "the value or the reference has NaN or inf entries")
-    iv, ie = _integers(value), _integers(expected)
-    if iv is not None and ie is not None:  # 2**53 against 2**53 + 1 was "difference 0" in floats, whatever the tolerance
-        gap = int(np.max(np.abs(iv - ie)))
-        allowed = rtol * float(np.max(np.abs(ie))) + float(atol)
-        return Result(PASS if gap <= allowed else FAIL, f"integers compared exactly: largest difference {gap},"
-                                                        f" allowed {allowed:.3g}{unit_text}")
+    exact = exact_comparison(value, expected, 0.0, 0.0)
+    if exact is not None:  # integers involved: exact arithmetic, also for the tolerance (2**53 + 1 against 2**53)
+        gap = np.max(exact[0])
+        e_exact = exact_values(expected)
+        allowed = Fraction(float(rtol)) * np.max(np.abs(e_exact)) + Fraction(float(atol))
+        def text(x):
+            return str(Fraction(x)) if Fraction(x).denominator == 1 else f"{float(x):.17g}"
+
+        return Result(PASS if gap <= allowed else FAIL, f"compared exactly (integers involved): largest difference"
+                                                        f" {text(gap)}, allowed {text(allowed)}{unit_text}")
     scale = float(np.max(np.abs(e)))
     diff = float(np.max(np.abs(v - e)))
     allowed = rtol * scale + float(atol)

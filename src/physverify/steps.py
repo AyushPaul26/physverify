@@ -21,13 +21,16 @@ def _power(xs, ys):
     return float(np.polyfit(np.log(xs), np.log(ys), 1)[0])
 
 
-def _limit(hs, vs):
-    """The dt -> 0 limit L of v = L + C dt^k through three points (k > 0), or None when no such curve fits.
+def _fit_power(hs, vs):
+    """(L, k) with v = L + C dt^k through three points, or None when no single power of dt fits.
 
     Aitken's formula assumes the same refinement ratio between the steps; with dt = 1, 0.5, 0.4 it put the limit of
     v = dt at 0.375. Here k is solved from (v2 - v1) / (v3 - v2) = (h2^k - h1^k) / (h3^k - h2^k) by bisection, which
-    is Aitken's result when the ratios are equal (Richardson extrapolation with an unknown order)."""
-    (h1, h2, h3), (v1, v2, v3) = hs, vs
+    is Aitken's result when the ratios are equal (Richardson extrapolation with an unknown order). The steps are
+    divided by the largest first, so the result does not depend on the time unit (dt = 1e-8 divided by zero and
+    dt = 1e8 overflowed). k < 0 means the value grows without limit as dt shrinks (1/dt with dt = 1, 0.5, 0.49)."""
+    h1, h2, h3 = (h / hs[0] for h in hs)
+    v1, v2, v3 = vs
     if v3 == v2 or v2 == v1:
         return None
     want = (v2 - v1) / (v3 - v2)
@@ -35,20 +38,23 @@ def _limit(hs, vs):
         return None
 
     def g(k):
-        return (h2**k - h1**k) / (h3**k - h2**k) - want
+        with np.errstate(all="ignore"):
+            return float((h2**k - h1**k) / (h3**k - h2**k) - want)
 
-    lo, hi = 1e-6, 50.0
-    if g(lo) * g(hi) > 0:
-        return None
-    for _ in range(200):
-        mid = 0.5 * (lo + hi)
-        if g(lo) * g(mid) <= 0:
-            hi = mid
-        else:
-            lo = mid
-    k = 0.5 * (lo + hi)
-    c = (v3 - v2) / (h3**k - h2**k)
-    return v3 - c * h3**k
+    for lo, hi in ((1e-6, 20.0), (-20.0, -1e-6)):
+        glo, ghi = g(lo), g(hi)
+        if not (np.isfinite(glo) and np.isfinite(ghi)) or glo * ghi > 0:
+            continue
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            if glo * g(mid) <= 0:
+                hi = mid
+            else:
+                lo, glo = mid, g(mid)
+        k = 0.5 * (lo + hi)
+        c = (v3 - v2) / (h3**k - h2**k)
+        return v3 - c * h3**k, k
+    return None
 
 
 def check_step_independence(run, dts, *, rtol: float = 0.05, z: float = 4.0) -> Result:
@@ -85,20 +91,30 @@ def check_step_independence(run, dts, *, rtol: float = 0.05, z: float = 4.0) -> 
     noise = z * np.hypot(errs[:-1], errs[1:])
     if changes[-1] <= changes[0] + noise[0] + noise[-1] and changes[-1] < changes[0]:
         # settling towards zero is not settling: a value proportional to dt or sqrt(dt) (an extra factor of the
-        # step) shrinks too. Estimate the limit from the last three values (Aitken) and require it to stay away from 0.
-        limit = _limit(dts[-3:], vals[-3:])
-        if limit is not None:
-            if abs(limit) < 0.05 * np.max(np.abs(vals)):
-                if np.any(errs) and changes[0] <= noise[0]:
-                    return Result(INCONCLUSIVE, f"the extrapolated limit ({limit:.3g}) is near zero, but the changes"
-                                                f" are within the statistical noise: {shown}. Use more samples or a"
-                                                " wider range of steps")
-                k = _power(dts, np.abs(vals)) if np.all(vals != 0) else float("nan")
-                return Result(FAIL, f"the quantity goes to zero as dt shrinks (extrapolated limit {limit:.3g},"
-                                    f" behaves like dt^{k:.2f}): {shown}. A quantity at a fixed physical time should"
-                                    " settle at a nonzero value; an extra factor of dt gives this. If its true value"
-                                    " is zero, this check does not apply")
-        return Result(PASS, f"the quantity settles as the time step shrinks (change {changes[0]:.3g} -> {changes[-1]:.3g}): {shown}")
+        # step) shrinks too. Fit v = L + C dt^k to the last three values and require k > 0 and L away from 0.
+        fit = _fit_power(dts[-3:], vals[-3:])
+        if fit is None:
+            # the changes shrank, but no single power of dt fits: closer steps alone make smaller changes
+            return Result(INCONCLUSIVE, f"the changes shrink ({changes[0]:.3g} -> {changes[-1]:.3g}) but the last three"
+                                        f" values follow no single power of dt, so whether they settle cannot be told:"
+                                        f" {shown}. Use steps that halve, or more of them")
+        limit, power = fit
+        if power < 0:
+            return Result(FAIL, f"the quantity at a fixed physical time grows as dt shrinks (like dt^{power:.2f} over the"
+                                f" last three steps; the changes looked smaller only because the steps are closer):"
+                                f" {shown}. A rate or velocity used without its factor of dt gives a negative power")
+        if abs(limit) < 0.05 * np.max(np.abs(vals)):
+            if np.any(errs) and changes[0] <= noise[0]:
+                return Result(INCONCLUSIVE, f"the extrapolated limit ({limit:.3g}) is near zero, but the changes"
+                                            f" are within the statistical noise: {shown}. Use more samples or a"
+                                            " wider range of steps")
+            k = _power(dts, np.abs(vals)) if np.all(vals != 0) else float("nan")
+            return Result(FAIL, f"the quantity goes to zero as dt shrinks (extrapolated limit {limit:.3g},"
+                                f" behaves like dt^{k:.2f}): {shown}. A quantity at a fixed physical time should"
+                                " settle at a nonzero value; an extra factor of dt gives this. If its true value"
+                                " is zero, this check does not apply")
+        return Result(PASS, f"the quantity settles as the time step shrinks (change {changes[0]:.3g} -> {changes[-1]:.3g},"
+                            f" extrapolated limit {limit:.4g}): {shown}")
     if np.all(vals != 0):
         k = _power(dts, np.abs(vals))
         return Result(FAIL, f"the quantity at a fixed physical time does not settle as dt shrinks: {shown}; it behaves"

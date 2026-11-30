@@ -143,7 +143,8 @@ def mms_trajectory_study(
     for n in within_budget(ns):
         times = np.linspace(0.0, t_end, n + 1)
         exact = np.array([mms.value(t) for t in times])
-        states = np.asarray(integrate_trajectory(mms.forcing, copy.deepcopy(y0), t_end, n), dtype=float)
+        states = np.asarray(integrate_trajectory(mms.forcing, copy.deepcopy(y0), t_end, n))
+        states = states.astype(complex if np.iscomplexobj(states) else float)  # float() dropped an imaginary part
         if states.ndim == 0 or states.shape[0] != n + 1:
             got = states.shape[0] if states.ndim else 0
             raise ValueError(f"integrate_trajectory returned {got} states for {n} steps; expected {n + 1}")

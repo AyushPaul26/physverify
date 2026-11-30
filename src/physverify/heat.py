@@ -135,12 +135,11 @@ def _where(err: np.ndarray, bc: str) -> str:
 
 
 def _finite_or_fail(arr, what, compared=None):
-    """`arr` as floats, or a FAIL when it has complex values (casting would drop the imaginary part) or NaN or inf
-    values on the compared nodes (`compared`, a mask; all nodes by default)."""
+    """`arr` as a float array (complex kept: casting would drop the imaginary part, so the errors are taken as the
+    size of the complex difference, and a field stored as complex with zero imaginary part is fine), or a FAIL when
+    it has NaN or inf values on the compared nodes (`compared`, a mask; all nodes by default)."""
     a = np.asarray(arr)
-    if np.iscomplexobj(a):
-        return None, Result(FAIL, f"{what} has complex values; a real field was expected")
-    a = a.astype(float)
+    a = a.astype(complex) if np.iscomplexobj(a) else a.astype(float)
     if not np.all(np.isfinite(a if compared is None or a.shape != compared.shape else a[compared])):
         return None, Result(FAIL, f"{what} has NaN or inf values")
     return a, None
@@ -247,11 +246,12 @@ def check_source_balance(solve, dim: int, *, n: int = 8, q: float = 1.0, kappa: 
         for end in (0, -1):
             idx[axis] = end
             w[tuple(idx)] *= 0.5
-    mean = float((w * got).sum() / w.sum())
+    mean = complex((w * got).sum() / w.sum())
     expected = q * t_end
     if expected == 0:
         return Result(INCONCLUSIVE, "q * t_end is zero, so the balance tests nothing")
-    rel = abs(mean - expected) / abs(expected)
-    msg = (f"uniform source {q:g} in an insulated {dim}D box: mean of u {mean:.10g}, expected q t = {expected:.10g}"
+    rel = abs(mean - expected) / abs(expected)  # an imaginary part counts as an error (0.1 + 1j is 1 away from 0.1)
+    shown = f"{mean.real:.10g}" if mean.imag == 0 else f"{mean.real:.10g}{mean.imag:+.10g}j"
+    msg = (f"uniform source {q:g} in an insulated {dim}D box: mean of u {shown}, expected q t = {expected:.10g}"
            f" (relative difference {rel:.2g})")
     return Result(PASS if rel <= rtol else FAIL, msg)

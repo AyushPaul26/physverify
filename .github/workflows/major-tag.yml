@@ -28,13 +28,21 @@ jobs:
           fetch-depth: 0
       - name: Point the major tag at the release
         env:
-          # for a run started by a release, head_branch is the release tag
+          # for a run started by a release, head_branch is the release tag; checked against the release below
           TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
           RELEASED_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "not a release tag: $TAG"  # also skips prereleases such as v1.0.0rc1
+            echo "not a release tag: $TAG"
             exit 1
+          fi
+          # the tag must belong to a published release that is not a prerelease (the release event used to say so)
+          state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
+                  --jq '"\(.isDraft) \(.isPrerelease)"') || { echo "$TAG is not a release"; exit 1; }
+          if [ "$state" != "false false" ]; then
+            echo "$TAG is a draft or a prerelease (isDraft isPrerelease: $state); the major tag stays where it is"
+            exit 0
           fi
           if [ -n "$RELEASED_SHA" ] && [ "$(git rev-parse "$TAG^{commit}")" != "$RELEASED_SHA" ]; then
             echo "$TAG is not the commit the publish run released ($RELEASED_SHA)"

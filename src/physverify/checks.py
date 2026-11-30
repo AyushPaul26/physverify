@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
@@ -92,15 +93,40 @@ def integer_values(x):
     return None
 
 
+def exact_values(x):
+    """`x` as an array of exact numbers (Python ints, and Fractions for floats, which converts each double exactly)
+    when every entry is a finite real number and at least one is an integer; else None. Used where integers meet
+    a tolerance: converting 2**53 + 1 to float made it equal to 2**53."""
+    ints = integer_values(x)
+    if ints is not None:
+        return ints
+    a = np.asarray(x)
+    if a.dtype.kind != "f" or a.size == 0 or not np.all(np.isfinite(a)):
+        return None
+    return np.vectorize(lambda v: Fraction(float(v)), otypes=[object])(a)
+
+
+def exact_comparison(got, ref, rtol: float, atol: float):
+    """When either side holds integers and both are finite reals: (|got - ref|, atol + rtol |ref|), both exact,
+    broadcast to one shape. None otherwise (the caller compares in floating point)."""
+    if integer_values(got) is None and integer_values(ref) is None:
+        return None
+    g, r = exact_values(got), exact_values(ref)
+    if g is None or r is None:
+        return None
+    g, r = np.broadcast_arrays(g, r)
+    # 0-d object arrays come back from arithmetic as bare Fractions; keep arrays
+    return (np.asarray(np.abs(g - r), dtype=object),
+            np.asarray(Fraction(float(atol)) + Fraction(float(rtol)) * np.abs(r), dtype=object))
+
+
 def abs_difference(a, b):
     """|a - b| as floats, with integers subtracted exactly before the conversion: in floats 2**53 + 1 and
-    2**53 are the same number, so a difference of 1 between integer counts was reported as 0. Returns
-    (|a - b| as floats, the exact integer differences or None)."""
-    ia, ib = integer_values(a), integer_values(b)
-    if ia is not None and ib is not None:
-        d = np.abs(ia - ib)
-        return d.astype(float), d
-    return np.abs(as_numbers(a) - as_numbers(b)), None
+    2**53 are the same number, so a difference of 1 between integer counts was reported as 0."""
+    exact = exact_comparison(a, b, 0.0, 0.0)
+    if exact is not None:
+        return exact[0].astype(float)
+    return np.abs(as_numbers(a) - as_numbers(b))
 
 
 def no_evidence(what: str, *arrays) -> Result | None:

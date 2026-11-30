@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable
 
 import numpy as np
 
-from .checks import FAIL, INCONCLUSIVE, PASS, SKIP, Result, as_numbers, integer_values
+from .checks import FAIL, INCONCLUSIVE, PASS, SKIP, Result, as_numbers, exact_comparison
 
 
 def _worst(got, ref, rtol: float, atol: float):
@@ -38,12 +38,11 @@ def _worst(got, ref, rtol: float, atol: float):
     err = np.abs(g - r)
     tol = atol + rtol * np.abs(r)
     excess = err - tol
-    gi, ri = integer_values(got), integer_values(ref)
-    if gi is not None and ri is not None:  # integers subtracted exactly: 2**53 + 1 against 2**53 differ by 1
-        gi, ri = np.broadcast_arrays(gi, ri)
-        exact = np.abs(gi - ri)
-        err = exact.astype(float)
-        within = np.vectorize(lambda d, t: d <= t, otypes=[bool])(exact, tol)  # int against float, compared exactly
+    exact = exact_comparison(got, ref, rtol, atol)
+    if exact is not None:  # integers involved: subtract and compare exactly (2**53 + 1 against 2**53 differ by 1)
+        gap, allowed = exact
+        err = gap.astype(float)
+        within = np.vectorize(lambda d, t: d <= t, otypes=[bool])(gap, allowed)
         excess = np.where(within, np.minimum(err - tol, 0.0), np.maximum(err - tol, np.finfo(float).tiny))
     if excess.size == 0:
         return -np.inf, 0.0, (), got, ref
@@ -88,7 +87,7 @@ def check_roundtrip(forward: Callable, inverse: Callable, inputs: Iterable, *, r
     for x in inputs:
         # forward gets a copy: a function that changes its input in place made the reference change with it
         cases.append((repr(x) if np.ndim(x) == 0 else f"input of shape {np.shape(x)}",
-                      inverse(forward(copy.deepcopy(x))), x))
+                      copy.deepcopy(inverse(forward(copy.deepcopy(x)))), x))
     return _verdict("round trip inverse(forward(x)) = x", cases, rtol, atol)
 
 
@@ -104,7 +103,9 @@ def check_agree(a: Callable, b: Callable, inputs: Iterable, *, rtol: float = 1e-
     for x in inputs:
         args = x if isinstance(x, tuple) else (x,)
         # each gets its own copy, so one that changes its input in place cannot change what the other sees
-        cases.append((repr(x), a(*copy.deepcopy(args)), b(*copy.deepcopy(args))))
+        # results copied at once: two functions that return the same buffer would otherwise compare b with itself
+        got_a = copy.deepcopy(a(*copy.deepcopy(args)))
+        cases.append((repr(x), got_a, copy.deepcopy(b(*copy.deepcopy(args)))))
     return _verdict(f"{names[0]} agrees with {names[1]}", cases, rtol, atol)
 
 
