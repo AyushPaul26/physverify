@@ -52,6 +52,12 @@ A check that requires "error below 1e-6 at the finest step" depends on the probl
 
 When fitting a decay or relaxation rate from a run that starts from equilibrium, skip the start-up transient. In one real code, fitting from t = 0 gave a viscosity 2% off; skipping the transient gave 0.01%.
 
+## Checking the trajectory, reporting something else
+
+An order check certifies the quantity it measured, not the number you report. If the error is measured on the smooth part of a run, before a contact, a switch or a threshold crossing, the check never sees how the code handles that event. Two codes that differ only in where a bounce is applied (at the end of the step, or at the contact time found inside the step) give the same order there. A number taken over the event, such as the highest point after the first bounce, can still depend on where the step boundary fell, and then it does not settle as h shrinks.
+
+Run `check_order` on the number you report, against an exact value or a much finer run, over a range of steps that crosses the events it depends on. If it does not settle, the order of the trajectory says nothing about it.
+
 ## A check that passes only at the example values
 
 Symmetric defaults hide bugs: an aspect ratio of 1, equal grid sizes, zero boundary data, one polarisation, a lossless medium. In the October 2026 corpus sessions 7 confirmed bugs passed at the example values and failed as soon as one parameter changed. Rerun a passing check with each such parameter changed on its own (`identities.vary_one`).

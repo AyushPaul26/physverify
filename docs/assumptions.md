@@ -41,3 +41,4 @@ Both order checks pass, because the code converges at second order, to the wrong
 - Are initial and boundary conditions checked separately (they are easy to get wrong and a convergence study may not reach them)?
 - Does the test reach the part of the state space where bugs hide (large amplitudes, boundaries, odd grid sizes)?
 - Is there a second, independent check, such as a conserved quantity or a limiting case?
+- Does the check measure the number you report? An order check on the smooth part of a run does not cover contacts, switches or other events, or a number taken over them (see [pitfalls](pitfalls.md#checking-the-trajectory-reporting-something-else)).
