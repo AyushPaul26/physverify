@@ -5,7 +5,6 @@ the test that regenerates it and compares with results/ising_matrix.md.
 """
 
 import math
-import os
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +23,7 @@ from physverify.stochastic.stats import (
     verdict,
 )
 
-slow = pytest.mark.skipif(not os.environ.get("PHYSVERIFY_SLOW"), reason="set PHYSVERIFY_SLOW=1 for the slow Ising tests")
+slow = pytest.mark.slow  # skipped unless PHYSVERIFY_SLOW=1, see tests/conftest.py
 
 
 # --- M0: three routes to the exact answer agree ---

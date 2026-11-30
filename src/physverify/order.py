@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from statistics import NormalDist
 from typing import Any
 
@@ -165,6 +166,11 @@ def check_order(
     """
     if tol is not None:
         tol_low = tol_high = float(tol)
+    # a NaN expected order passed and a NaN floor gave EXACT, since every comparison with NaN is False (issue #119)
+    if not (math.isfinite(float(expected)) and float(expected) > 0):
+        raise ValueError(f"expected must be a positive, finite order, not {expected}")
+    if not (math.isfinite(float(floor)) and float(floor) >= 0):
+        raise ValueError(f"floor must be finite and not negative, not {floor}")
     measurements = _order_inputs(hs, errors, float(expected))
     if isinstance(measurements, OrderResult):
         return measurements
@@ -199,8 +205,9 @@ def check_order(
                            f" near round-off already (largest {errs.max():.2g}), so use coarser resolutions", **base)
 
     # "No decrease" is a drop below 1.2 for halved steps (a local order of log2 1.2 = 0.26). With a smaller
-    # refinement ratio even a correct code drops less, so the same local order sets the limit there.
-    if e_m[-2] / e_m[-1] < min(1.2, (h_m[-2] / h_m[-1]) ** np.log2(1.2)):
+    # refinement ratio even a correct code drops less, so the same local order sets the limit there. For a claimed
+    # order below 0.52 the limit is half the claim: exact h^0.25 errors drop by 1.19 and were called a plateau.
+    if e_m[-2] / e_m[-1] < min(1.2, (h_m[-2] / h_m[-1]) ** min(np.log2(1.2), expected / 2)):
         msg = f"error does not decrease with resolution (about {e_m[-1]:.3g} at the finest level)"
         if e_m[0] < 1e3 * floor:
             msg += ("; even the coarsest error is within a factor 1000 of the noise floor, so round-off may already"

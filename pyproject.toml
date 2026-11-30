@@ -57,6 +57,8 @@ physverify = ["py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "benchmark"]
+addopts = "--strict-markers"
+markers = ["slow: takes minutes; skipped unless PHYSVERIFY_SLOW=1 (tests/conftest.py, .github/workflows/slow.yml)"]
 
 [tool.ruff]
 extend-exclude = ["build"]

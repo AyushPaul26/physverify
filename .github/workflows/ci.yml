@@ -89,6 +89,15 @@ jobs:
           /tmp/venv/bin/physverify run examples/verify_damped_oscillator.py
           /tmp/venv/bin/physverify init verify_solver.py --solver mysolver
           test -f verify_solver.py
+      - name: Install the sdist in a clean venv and run it outside the source tree
+        # the tests are not in the sdist (MANIFEST.in): they need the checkout and run in the test job
+        run: |
+          python -m venv /tmp/venv-sdist
+          /tmp/venv-sdist/bin/pip install dist/*.tar.gz
+          test -z "$(tar -tzf dist/*.tar.gz | grep '/tests/')"
+          cd /tmp
+          /tmp/venv-sdist/bin/physverify --version
+          /tmp/venv-sdist/bin/physverify run examples/verify_damped_oscillator.py
 
   docs:
     # the documentation must build without warnings (broken links, missing snippets)

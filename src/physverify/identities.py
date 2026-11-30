@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable
 
 import numpy as np
 
-from .checks import FAIL, PASS, Result
+from .checks import FAIL, INCONCLUSIVE, PASS, Result, as_numbers
 
 
 def _worst(got, ref, rtol: float, atol: float):
@@ -27,8 +27,8 @@ def _worst(got, ref, rtol: float, atol: float):
     `where` indexes the broadcast shape, so the values there are returned too: indexing the original
     `got` with it fails when a scalar was compared with an array.
     """
-    g = np.asarray(got)
-    r = np.asarray(ref)
+    g = as_numbers(got)  # integers as float: uint8 0 against 255 wrapped to a difference of 1 (issue #118)
+    r = as_numbers(ref)
     if g.shape != r.shape:
         try:
             g, r = np.broadcast_arrays(g, r)
@@ -49,14 +49,17 @@ def _worst(got, ref, rtol: float, atol: float):
 def _verdict(what: str, cases, rtol: float, atol: float) -> Result:
     """cases: iterable of (label, got, ref). PASS when every case is within tolerance."""
     worst = None
-    n = 0
+    n = compared = 0
     for label, got, ref in cases:
         n += 1
+        compared += int(np.broadcast(np.asarray(got), np.asarray(ref)).size)
         excess, err, where, g, r = _worst(got, ref, rtol, atol)
         if worst is None or excess > worst[0]:
             worst = (excess, err, label, where, g, r)
     if worst is None:
         raise ValueError(f"{what}: no inputs given")
+    if not compared:  # every case was an empty array: nothing was compared (issue #118)
+        return Result(INCONCLUSIVE, f"{what}: {'the case holds' if n == 1 else f'the {n} cases hold'} no values, so nothing was tested")
     excess, err, label, where, g, r = worst
     at = f" at index {tuple(int(k) for k in where)}" if where else ""
     detail = f"worst case {label}{at}: |difference| = {err:.3g} (rtol {rtol:g}, atol {atol:g})"
@@ -154,6 +157,8 @@ def check_unitary(matrix, *, atol: float = 1e-10) -> Result:
     A lossless network's scattering matrix, a time-evolution operator, a rotation.
     """
     m = np.asarray(matrix)
+    if m.ndim < 2 or m.shape[-1] != m.shape[-2]:  # a 2x1 matrix gave M^H M = [[1]] and passed (issue #118)
+        return Result(FAIL, f"unitarity M^H M = I: the matrix has shape {m.shape}, which is not square, so it is not unitary")
     eye = np.eye(m.shape[-1])
     prod = np.einsum("...ji,...jk->...ik", m.conj(), m)
     return _verdict("unitarity M^H M = I", [("matrix", prod, np.broadcast_to(eye, prod.shape))], 0.0, atol)

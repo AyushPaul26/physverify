@@ -211,7 +211,9 @@ def run_mutants(specs, target, timeout: float = 120.0, limit: int | None = None,
 
 def _traced_baseline(specs, target, timeout):
     """The specs on the unchanged code, with the lines of `target` that ran (key "target_lines").
-    Without that key when the traced run failed; the untraced result is returned then."""
+    Without that key when the traced run failed (the untraced result is returned then), and when the specs
+    started a child process, whose lines the tracer cannot see (key "child_process"): every change is then run
+    rather than marked NOT RUN (issue #121)."""
     from .agent import run_specs_isolated
     from .isolate import run_isolated
 
