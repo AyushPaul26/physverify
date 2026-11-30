@@ -30,7 +30,7 @@ Listed under "Unreleased" in the [changelog](CHANGELOG.md):
 - **New ways to run:** a declarative spec in `pyproject.toml`; compiled solvers through the command line (`physverify.bridge`); `physverify mutate`, which tests whether the specs catch small changes to the solver; an agent skill.
 - **`scan` in CI:** rule IDs, `# pv: ignore[RULE]` comments, a baseline file, SARIF and changed-files mode.
 - **A correctness round** after an outside review (issues #116 to #121): several specs in one run, the shape of what a solver returns, no PASS from empty or non-finite input, energy-drift and order edge cases, the Monte Carlo path design, scan suppression and `mutate` tracing.
-- **Deprecated:** `physverify mcp` (#123), to be removed in 0.11.0.
+- **Deprecated:** `physverify mcp` (#123) and the six opt-in `scan --run` probes (#132), all to be removed in 0.11.0.
 
 ## Open, in rough order
 
@@ -39,7 +39,7 @@ Listed under "Unreleased" in the [changelog](CHANGELOG.md):
 3. **Runge-Kutta catalogue v0.2** ([runge-kutta-catalog](https://github.com/rcgiri-physics/runge-kutta-catalog)): outcomes refreshed from each library, then the IMEX pairs, dense output, splitting and multistep results already checked in the census.
 4. **Real steppers whose tables pass:** run a few libraries' own stepping code on an autonomous problem and on y′ = y cos t, with a separate verdict for the endpoint order, the error estimate and the dense output.
 5. **A step-size diagnosis for `check_derivative`:** tell "limited by the finite difference" from "really wrong".
-6. **Smaller items:** IMEX stiff-order conditions and the time conditions when the parts use different nodes; wave and advection-diffusion checks after heat; whole PDE order studies from SymPy; stochastic checks that stop sampling once the result is decisive; a decision on the six opt-in `scan --run` probes that found no real defect.
+6. **Smaller items:** IMEX stiff-order conditions and the time conditions when the parts use different nodes; wave and advection-diffusion checks after heat; whole PDE order studies from SymPy; stochastic checks that stop sampling once the result is decisive.
 7. **Next census of hand-copied tables:** quadrature rules first (Gauss-Kronrod, Lebedev, Gauss-Jacobi), then finite-difference stencils, then physical constants against CODATA 2022.
 8. **1.0:** freeze the API, remove what is deprecated, and move from Alpha to Beta.
 

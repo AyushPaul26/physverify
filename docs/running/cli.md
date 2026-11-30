@@ -90,10 +90,10 @@ New in 0.6.0. **This runs the code**: use it only on code you trust, or inside t
 
 ```bash
 physverify scan path/to/project --run
-physverify scan path/to/project --run --only deadargs,branches --timeout 30
+physverify scan path/to/project --run --only smoke,branches --timeout 30
 ```
 
-`--run` alone runs `smoke` and `branches`. The other six are **experimental** and run only when named in `--only`: in the sweep of 626 repositories (results/corpus/FEATURES.md) they found no real defect, and after tuning their remaining WARNs were false alarms.
+`--run` alone runs `smoke` and `branches`. The other six (`deadargs`, `edges`, `roundtrip`, `siblings`, `known`, `monotone`) run only when named in `--only`, and they are **deprecated in 0.10.0 and planned for removal in 0.11.0** ([issue #132](https://github.com/rcgiri-physics/physverify/issues/132)). In the sweep of 626 repositories (results/corpus/FEATURES.md) they found no real defect, and after tuning their remaining WARNs were false alarms. Naming one prints a warning on stderr. If you use one, please say so on the issue.
 
 Each probe calls functions it finds with small inputs and needs no reference, only a rule that must hold:
 

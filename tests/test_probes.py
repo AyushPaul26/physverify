@@ -1,10 +1,23 @@
 """physverify scan --run: each probe finds its seeded defect and stays quiet on correct code."""
 
 import textwrap
+import warnings
+
+import pytest
 
 from physverify.cli import main
-from physverify.probes import SKIP, probe
+from physverify.probes import (
+    DEFAULT_PROBES,
+    DEPRECATED_PROBES,
+    DEPRECATION_ISSUE,
+    PROBES,
+    SKIP,
+    probe,
+)
 from physverify.scan import NOTE, WARN
+
+# the six opt-in probes are deprecated (issue #132); their own tests below still run them
+pytestmark = pytest.mark.filterwarnings("ignore:the probe.*deprecated:FutureWarning")
 
 
 def _write(tmp_path, name, src):
@@ -312,3 +325,51 @@ def test_dead_argument_false_alarms_from_the_corpus(tmp_path):
     d = _by(probe(tmp_path, probes=["deadargs"]), "deadargs")
     assert not [f for f in d if f.level == WARN]
     assert not [f for f in d if "validate" in f.message]
+
+
+# --- deprecation of the six opt-in probes (issue #132) ---
+
+def test_deprecated_probes_are_the_opt_in_ones():
+    assert set(DEPRECATED_PROBES) == set(PROBES) - set(DEFAULT_PROBES)
+
+
+def test_probe_warns_for_a_deprecated_probe(tmp_path):
+    _write(tmp_path, "osc.py", "def energy(x, v, k=2.0):\n    return 0.5 * v**2 + 0.5 * k * x**2\n")
+    with pytest.warns(FutureWarning, match="deadargs is deprecated") as rec:
+        probe(tmp_path, probes=["deadargs"])
+    assert DEPRECATION_ISSUE in str(rec[0].message) and "0.11.0" in str(rec[0].message)
+
+
+def test_probe_is_silent_for_smoke_and_branches(tmp_path):
+    _write(tmp_path, "osc.py", "def energy(x, v, k=2.0):\n    return 0.5 * v**2 + 0.5 * k * x**2\n")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        probe(tmp_path, probes=list(DEFAULT_PROBES))
+
+
+def test_cli_warns_once_on_stderr_for_deprecated_probes(tmp_path, capsys):
+    _write(tmp_path, "osc.py", "def energy(x, v, k=2.0):\n    return 0.5 * v**2 + 0.5 * k * x**2\n")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)  # the command line says it in its own words, not as a warning
+        main(["scan", str(tmp_path), "--run", "--only", "edges,monotone"])
+    err = capsys.readouterr().err
+    assert err.count("deprecated") == 1 and "edges, monotone are deprecated" in err and DEPRECATION_ISSUE in err
+
+
+def test_cli_default_run_has_no_deprecation_warning(tmp_path, capsys):
+    _write(tmp_path, "osc.py", "def energy(x, v, k=2.0):\n    return 0.5 * v**2 + 0.5 * k * x**2\n")
+    main(["scan", str(tmp_path), "--run"])
+    assert "deprecated" not in capsys.readouterr().err
+
+
+def test_probes_given_as_an_iterator_still_run(tmp_path):
+    # the deprecation check reads `probes` once before the probes run; an iterator must not be used up by it
+    _write(tmp_path, "field.py", '''
+        def potential(rho, d=1.0):
+            if rho < d / 2:
+                return 2.0 * rho**2 / d**2
+            return 1.0 - 2.0 * (d - rho)**2 / d**2 + 0.5
+        ''')
+    as_list = _by(probe(tmp_path, probes=["branches"]), "branches")
+    as_iter = _by(probe(tmp_path, probes=iter(["branches"])), "branches")
+    assert len(as_list) == 1 and [f.message for f in as_iter] == [f.message for f in as_list]
