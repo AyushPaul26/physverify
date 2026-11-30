@@ -360,3 +360,16 @@ def test_cli_default_run_has_no_deprecation_warning(tmp_path, capsys):
     _write(tmp_path, "osc.py", "def energy(x, v, k=2.0):\n    return 0.5 * v**2 + 0.5 * k * x**2\n")
     main(["scan", str(tmp_path), "--run"])
     assert "deprecated" not in capsys.readouterr().err
+
+
+def test_probes_given_as_an_iterator_still_run(tmp_path):
+    # the deprecation check reads `probes` once before the probes run; an iterator must not be used up by it
+    _write(tmp_path, "field.py", '''
+        def potential(rho, d=1.0):
+            if rho < d / 2:
+                return 2.0 * rho**2 / d**2
+            return 1.0 - 2.0 * (d - rho)**2 / d**2 + 0.5
+        ''')
+    as_list = _by(probe(tmp_path, probes=["branches"]), "branches")
+    as_iter = _by(probe(tmp_path, probes=iter(["branches"])), "branches")
+    assert len(as_list) == 1 and [f.message for f in as_iter] == [f.message for f in as_list]

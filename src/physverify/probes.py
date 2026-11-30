@@ -194,6 +194,7 @@ def probe(path, *, probes=PROBES, timeout: float = 60.0) -> list[Finding]:
     The default runs all eight; the six in DEPRECATED_PROBES give a FutureWarning (pass `probes=DEFAULT_PROBES`)."""
     from .smoke import OK, TIMEOUT, smoke_script
 
+    probes = tuple(probes)  # read more than once below, so an iterator or generator must not run out
     message = deprecation_message(probes)
     if message:
         warnings.warn(message, FutureWarning, stacklevel=2)
