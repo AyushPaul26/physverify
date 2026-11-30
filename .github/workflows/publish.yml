@@ -2,27 +2,44 @@ name: publish
 
 # Runs when a GitHub release is published. Uses PyPI trusted publishing,
 # so no API token is stored in the repository.
+#
+# It can also be started by hand for an existing release tag (Actions > publish > Run workflow).
+# That path skips the test stage: use it only when the tests already passed on the tagged code and
+# the release run is stuck on something unrelated, such as no macOS runner being available
+# (0.10.0, 2026-11-30). It still checks that the tag matches the package version.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and upload, for example v0.10.0
+        required: true
 
 jobs:
   tests:
     # the full test suite and the action checks; a failure stops the upload
+    if: github.event_name == 'release'
     uses: ./.github/workflows/ci.yml
 
   build:
     needs: tests
+    # after the tests on a release; on a manual run the tests are skipped on purpose
+    if: always() && (needs.tests.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.tests.result == 'skipped'))
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: The release tag must match the package version
         run: |
           version=$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)
-          test "${{ github.event.release.tag_name }}" = "v$version" || { echo "tag ${{ github.event.release.tag_name }} != v$version"; exit 1; }
+          test "$TAG" = "v$version" || { echo "tag $TAG != v$version"; exit 1; }
       - run: python -m pip install build
       - run: python -m build
       - uses: actions/upload-artifact@v7
@@ -32,6 +49,8 @@ jobs:
 
   publish:
     needs: build
+    # explicit: a skipped tests job further up would otherwise skip this one too
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
