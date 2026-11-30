@@ -6,7 +6,7 @@
 
 A simulation can run, give plausible numbers and still be wrong: a sign slip, a missing factor of 2, one coefficient copied with a digit dropped. Comparing with one stored answer rarely shows it, because nobody knows the exact answer for a real simulation. The mathematics still predicts things you can test: the error must shrink at the method's order, a manufactured solution must come back, an insulated domain must keep its heat, a Runge–Kutta table must satisfy its order conditions. physverify runs those tests and says in plain words what was tested and what came out: PASS, FAIL, EXACT or INCONCLUSIVE, with the numbers.
 
-Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. Current release: 0.9.1 (v0.9.1); actively developed, feedback welcome.
+Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. [qmat](https://github.com/Parallel-in-Time/qmat) and exponax-spde run its checks in their own tests. Current release: 0.9.1 (v0.9.1); actively developed, feedback welcome.
 
 ## Try it
 
@@ -24,6 +24,16 @@ New to this? [Start here](https://rcgiri-physics.github.io/physverify/start-here
 ## Verify your simulation code
 
 Write the reference from the physics (a textbook, a paper, the project's README), never from the code under test; otherwise a bug in the code is copied into the reference and the check passes.
+
+| What you have | Start with |
+|---|---|
+| Errors you measured at a few step or grid sizes | `check_order` (first example below) |
+| Runge–Kutta, IMEX or Rosenbrock coefficients | `physverify.butcher.check_tableau` (second example below) and its relatives |
+| A fixed-step ODE solver function | `physverify init`, then `physverify run` or pytest (third example below) |
+| A problem with a closed-form solution | `physverify references` lists the exact solutions |
+| A 2D or 3D heat-equation solver | [the heat checks](https://rcgiri-physics.github.io/physverify/checks/heat/) |
+
+Always include a problem where f depends on t (for example y′ = y cos t): a stage at the wrong time or a missing ∂f/∂t term does not show on y′ = λy.
 
 **Convergence order, as a pytest test.** Run the solver at a few step sizes, measure the error against an exact solution, and check the order:
 
@@ -103,7 +113,7 @@ Three examples. [The full record](https://rcgiri-physics.github.io/physverify/co
 - **[OrdinaryDiffEq.jl](https://github.com/SciML/OrdinaryDiffEq.jl/issues/5001):** one node of the 12th-order Feagin table was stored as 2 instead of 0.2, so on a time-dependent problem the method converged at first order. A maintainer confirmed it, and it is fixed ([PR #5002](https://github.com/SciML/OrdinaryDiffEq.jl/pull/5002)).
 - **[SUNDIALS](https://github.com/LLNL/sundials/issues/1083):** in the symplectic `SPRKStep` integrator, a time-dependent force made every table first order. A maintainer reproduced it independently and proposed the fix ([response](https://github.com/llnl/sundials/issues/1083#issuecomment-7022495963)).
 
-These show that the defects were real; they are not a bug rate for physics code. qmat and exponax-spde run physverify checks in their own tests.
+These show that the defects were real; they are not a bug rate for physics code.
 
 ## How well it works
 
