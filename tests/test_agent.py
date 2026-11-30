@@ -62,6 +62,14 @@ def test_hook_reports_a_seeded_bug_back_to_the_assistant(project):
     assert "checks did not pass" in text and "[mms]" in text and "[patch]" in text
 
 
+def test_hook_reports_a_spec_with_no_checks(project):
+    # the same rule as `physverify run` (Codex review 2026-11-30): an empty spec is not a pass
+    (project / "verify_empty.py").write_text("def checks():\n    return []\n", encoding="utf-8")
+    err = io.StringIO()
+    assert hook_main(event(project), err) == 2
+    assert "verify_empty.py" in err.getvalue() and "defines no checks" in err.getvalue()
+
+
 def test_hook_ignores_non_python_edits_and_bad_input(project):
     seed_bug(project)
     assert hook_main(event(project, "notes.md"), io.StringIO()) == 0

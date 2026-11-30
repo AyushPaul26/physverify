@@ -84,13 +84,21 @@ def run_specs(specs) -> dict:
     """
     import contextlib
 
-    from .report import load_spec, run_checks, to_json
+    from .report import NO_CHECKS, load_spec, run_checks, to_json
 
     outcomes, load_errors = [], []
     with contextlib.redirect_stdout(sys.stderr):
         for spec in specs:
             try:
-                outcomes += run_checks(load_spec(spec))
+                checks = load_spec(spec)
+            except Exception as exc:
+                load_errors.append({"spec": str(spec), "error": f"{type(exc).__name__}: {exc}"})
+                continue
+            if not checks:  # the same rule as `physverify run`: an empty spec is an error, not a silent pass
+                load_errors.append({"spec": str(spec), "error": NO_CHECKS})
+                continue
+            try:
+                outcomes += run_checks(checks)
             except Exception as exc:
                 load_errors.append({"spec": str(spec), "error": f"{type(exc).__name__}: {exc}"})
     report = json.loads(to_json(outcomes, ", ".join(str(s) for s in specs)))
