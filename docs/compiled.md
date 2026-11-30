@@ -14,8 +14,8 @@ rhs = lambda t, y: np.array([y[1], -y[0]])          # written from the physics, 
 print(reference_study(integrate, rhs, np.array([1.0, 0.0]), 1.0, (8, 16, 32, 64), 4.0))
 ```
 
-- An item that is exactly `{name}` with an array value becomes one argument per element; numbers are
-  written with `repr`, so no digits are lost. No shell is used.
+- An item that is exactly `{name}` with an array value becomes one argument per element; integers are
+  written as integers and floats with `repr`, so no digits are lost. No shell is used.
 - Every number on stdout is read, Fortran exponents (`1.0D+00`) included. `last=d` keeps the last d numbers,
   for a program that prints a header or the whole trajectory.
 - `command(template)` is the general form: `command(["./heat", "{n}"])(n=32)` returns the numbers printed.

@@ -74,7 +74,10 @@ class ManufacturedODE:
 
 def max_abs_error(a, b) -> float:
     with np.errstate(all="ignore"):
-        return float(np.max(np.abs(np.asarray(a, dtype=float) - np.asarray(b, dtype=float))))
+        a, b = np.asarray(a), np.asarray(b)
+        if np.iscomplexobj(a) or np.iscomplexobj(b):  # the size of a complex difference, not of its real part
+            return float(np.max(np.abs(a.astype(complex) - b.astype(complex))))
+        return float(np.max(np.abs(a.astype(float) - b.astype(float))))
 
 
 def _same_state_shape(got: tuple, want: tuple) -> bool:
@@ -97,7 +100,7 @@ def call_solver(integrate: Callable, source, y0, t_end, n, like=None) -> np.ndar
     if not _same_state_shape(out.shape, want):
         raise ValueError(f"the solver returned a state of shape {out.shape} for {n} steps; expected {want}, "
                          "the shape of the reference state")
-    return out
+    return out.reshape(want)  # [x] for x: compared value by value, never broadcast against each other
 
 
 def mms_order_study(
@@ -146,6 +149,7 @@ def mms_trajectory_study(
             raise ValueError(f"integrate_trajectory returned {got} states for {n} steps; expected {n + 1}")
         if not _same_state_shape(states.shape, exact.shape):
             raise ValueError(f"integrate_trajectory returned shape {states.shape} for {n} steps; expected {exact.shape}")
+        states = states.reshape(exact.shape)  # (n+1, 1) against (n+1,) would broadcast to compare different times
         scale = max(scale, float(np.max(np.abs(exact))))
         hs.append(t_end / n)
         errs.append(max_abs_error(states, exact))

@@ -177,28 +177,42 @@ def time_grid_check(times_of_run: Callable, t_start: float, t_stop: float, ns, *
     ns = list(ns)
     if not ns:
         return Result(INCONCLUSIVE, "no step counts given, so nothing was tested")
-    bad = []
+    bad, unresolved = [], []
+    scale = max(1.0, abs(t_start), abs(t_stop))
     for n in ns:
         t = np.asarray(times_of_run(n), dtype=float)
         if t.ndim == 2 and t.shape[1] == 1:
             t = t[:, 0]  # a column of times is still one time per step
         h = abs(t_stop - t_start) / n
+        # Tolerances are bounded by the step: one relative to the clock reading (tol * |t|) grew past h at a large
+        # time origin (t = 1e9, h = 0.125), and a clock that never moved passed. Round-off is a few units in the
+        # last place of the clock reading per step.
+        ulp = float(np.spacing(scale))
+        end_tol = max(min(tol * scale, 1e-3 * h), (n + 1) * ulp)
+        step_tol = 1e-6 * h + 4 * ulp
+        if not max(end_tol, step_tol) < 0.25 * h:
+            unresolved.append(f"h={h:g}")
+            continue
         if t.size == 0:
             bad.append(f"h={h:g}: no times returned (expected {n + 1})")
         elif t.ndim != 1 or not np.all(np.isfinite(t)):
             bad.append(f"h={h:g}: expected a one-dimensional time grid with no non-finite values")
-        elif len(t) != n + 1 or not abs(t[-1] - t_stop) <= tol * max(1.0, abs(t_stop)):
-            bad.append(f"h={h:g}: {len(t) - 1} steps ending at t={t[-1]:.6g} (expected {n} ending at {t_stop:g})")
-        elif not abs(t[0] - t_start) <= tol * max(1.0, abs(t_start), abs(t_stop)):
-            bad.append(f"h={h:g}: starts at t={t[0]:.6g} (expected {t_start:g})")
+        elif len(t) != n + 1 or not abs(t[-1] - t_stop) <= end_tol:
+            bad.append(f"h={h:g}: {len(t) - 1} steps ending at t={t[-1]:.15g} (expected {n} ending at {t_stop:.15g})")
+        elif not abs(t[0] - t_start) <= end_tol:
+            bad.append(f"h={h:g}: starts at t={t[0]:.15g} (expected {t_start:.15g})")
         else:
             step = np.diff(t) * (1.0 if t_stop >= t_start else -1.0)
             worst = float(np.max(np.abs(step - h)))
-            if worst > 1e-6 * h + tol * max(1.0, abs(t_stop)):
+            if worst > step_tol:
                 k = int(np.argmax(np.abs(step - h)))
                 bad.append(f"h={h:g}: step {k} goes from t={t[k]:.6g} to t={t[k + 1]:.6g} (expected a step of {h:g})")
     if bad:
         return Result(FAIL, "; ".join(bad))
+    if unresolved:
+        what = ("; the other step sizes passed" if len(unresolved) < len(ns) else "")
+        return Result(INCONCLUSIVE, f"at times near {scale:g} the clock cannot resolve the step {', '.join(unresolved)}"
+                                    f" in double precision, so the time grid was not tested there{what}")
     return Result(PASS, f"ends at t={t_stop:g} with the expected number of steps for every h tested")
 
 
@@ -217,7 +231,8 @@ def backward_mms_study(integrate_back: Callable, mms: ManufacturedODE, t_end: fl
     hs, errs = [], []
     for n in within_budget(ns):
         hs.append(t_end / n)
-        errs.append(max_abs_error(integrate_back(mms.forcing, y_end, t_end, n), y_0))
+        # a fresh copy of y_end each time, and the result must have the shape of y(0) (as in mms_order_study)
+        errs.append(max_abs_error(call_solver(integrate_back, mms.forcing, y_end, t_end, n, like=y_0), y_0))
     return check_order(hs, errs, expected_order, **kw)
 
 

@@ -48,15 +48,21 @@ def heisenberg_open_chain(N: int, J: float, T: float) -> dict:
     energy and specific heat (each bond is independent). Used for H64.
 
     Per bond, with b = J/T (k_B = 1): U = -J L(b) and C = b^2 L'(b) = 1 - (b / sinh b)^2. b / sinh b is computed as
-    2|b| e^-|b| / (1 - e^-2|b|), and as 1 - b^2/6 near 0, so J = 0 gives C = 0 and a low temperature gives C -> 1
+    2|b| e^-|b| / (1 - e^-2|b|), and 1 - (b / sinh b)^2 by its Taylor series for |b| < 0.1
+    (b^2/3 - b^4/15 + 2 b^6/189 - ...), so J = 0 gives C = 0, a small b keeps its digits, and a low temperature gives C -> 1
     instead of ZeroDivisionError and OverflowError (issue #119). T must be positive."""
     if not (math.isfinite(T) and T > 0):
         raise ValueError(f"T must be positive and finite, not {T}")
     b = J / T
     e = -(N - 1) * J * float(langevin(b)) / N
     a = abs(b)
-    x = 1 - a * a / 6 if a < 1e-4 else 2 * a * math.exp(-a) / -math.expm1(-2 * a)  # b / sinh b
-    c = (N - 1) / N * (1 - x * x)
+    if a < 0.1:  # 1 - (b/sinh b)^2 by its series: forming 1 - x*x lost the leading b^2/3 (C = 0 at b = 1e-9)
+        u = a * a
+        c1 = u * (1 / 3 - u * (1 / 15 - u * (2 / 189 - u * (1 / 675 - u * (2 / 10395 - u * 1382 / 58046625)))))
+    else:
+        x = 2 * a * math.exp(-a) / -math.expm1(-2 * a)  # b / sinh b
+        c1 = 1 - x * x
+    c = (N - 1) / N * c1
     return {"e": e, "c": c}
 
 

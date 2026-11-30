@@ -496,7 +496,8 @@ def dense_residuals(A, b_of_theta, *, max_order: int = 5, thetas=None, b=None) -
             w[:bw.size] = bw
             for t in trees(q):
                 d = abs(float(w @ _phi(t, A, e)) - th ** q / _gamma(t))
-                r = d if not np.isfinite(d) or not np.isfinite(r) else max(r, d)
+                if np.isfinite(r):  # a NaN or inf at any theta stays: a later finite residual must not hide it
+                    r = d if not np.isfinite(d) else max(r, d)
         out[q] = r
     return out
 
@@ -852,8 +853,11 @@ TABLES = {
 
 
 def _drop_fsal(A, b, tol: float = 1e-14):
-    """Without a last FSAL stage (row equal to b, weight 0 in b): codes store such tables with or without it."""
-    if A.shape[0] > 1 and abs(b[-1]) <= tol and np.allclose(A[-1, :-1], b[:-1], atol=tol, rtol=0):
+    """Without a last FSAL stage (row equal to b, weight 0 in b): codes store such tables with or without it.
+    Only when no other stage uses it (its column of A is zero): dropping a stage that feeds another one would
+    remove an active coupling, and a two-stage table then matched the one-stage implicit midpoint."""
+    if (A.shape[0] > 1 and abs(b[-1]) <= tol and np.allclose(A[-1], b, atol=tol, rtol=0)
+            and np.all(np.abs(A[:, -1]) <= tol)):
         return A[:-1, :-1], b[:-1]
     return A, b
 

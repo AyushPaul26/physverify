@@ -21,6 +21,36 @@ def _power(xs, ys):
     return float(np.polyfit(np.log(xs), np.log(ys), 1)[0])
 
 
+def _limit(hs, vs):
+    """The dt -> 0 limit L of v = L + C dt^k through three points (k > 0), or None when no such curve fits.
+
+    Aitken's formula assumes the same refinement ratio between the steps; with dt = 1, 0.5, 0.4 it put the limit of
+    v = dt at 0.375. Here k is solved from (v2 - v1) / (v3 - v2) = (h2^k - h1^k) / (h3^k - h2^k) by bisection, which
+    is Aitken's result when the ratios are equal (Richardson extrapolation with an unknown order)."""
+    (h1, h2, h3), (v1, v2, v3) = hs, vs
+    if v3 == v2 or v2 == v1:
+        return None
+    want = (v2 - v1) / (v3 - v2)
+    if want <= 0:  # not monotone: no single power law
+        return None
+
+    def g(k):
+        return (h2**k - h1**k) / (h3**k - h2**k) - want
+
+    lo, hi = 1e-6, 50.0
+    if g(lo) * g(hi) > 0:
+        return None
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if g(lo) * g(mid) <= 0:
+            hi = mid
+        else:
+            lo = mid
+    k = 0.5 * (lo + hi)
+    c = (v3 - v2) / (h3**k - h2**k)
+    return v3 - c * h3**k
+
+
 def check_step_independence(run, dts, *, rtol: float = 0.05, z: float = 4.0) -> Result:
     """`run(dt)` returns a scalar at a fixed physical time, or (value, standard_error) for a Monte Carlo estimate.
 
@@ -44,6 +74,10 @@ def check_step_independence(run, dts, *, rtol: float = 0.05, z: float = 4.0) -> 
     shown = ", ".join(f"{v:.4g} at dt={d:g}" for v, d in zip(vals, dts))
     if not np.all(np.isfinite(vals)):
         return Result(FAIL, f"the quantity is not finite for some time steps: {shown}")
+    if not (np.all(np.isfinite(errs)) and np.all(errs >= 0)):
+        # infinite error bars made every margin infinite, so values doubling at each step passed
+        return Result(INCONCLUSIVE, f"the standard errors must be finite and not negative, got"
+                                    f" {', '.join(f'{e:g}' for e in errs)}; nothing can be concluded: {shown}")
     margin = rtol * abs(vals[-1]) + z * np.hypot(errs, errs[-1])
     if np.all(np.abs(vals - vals[-1]) <= margin):
         return Result(PASS, f"the quantity does not depend on the time step within {rtol:g} relative: {shown}")
@@ -52,10 +86,8 @@ def check_step_independence(run, dts, *, rtol: float = 0.05, z: float = 4.0) -> 
     if changes[-1] <= changes[0] + noise[0] + noise[-1] and changes[-1] < changes[0]:
         # settling towards zero is not settling: a value proportional to dt or sqrt(dt) (an extra factor of the
         # step) shrinks too. Estimate the limit from the last three values (Aitken) and require it to stay away from 0.
-        d1, d2 = vals[-2] - vals[-3], vals[-1] - vals[-2]
-        if d1 != 0 and 0 < d2 / d1 < 1:
-            r = d2 / d1
-            limit = vals[-1] + d2 * r / (1 - r)
+        limit = _limit(dts[-3:], vals[-3:])
+        if limit is not None:
             if abs(limit) < 0.05 * np.max(np.abs(vals)):
                 if np.any(errs) and changes[0] <= noise[0]:
                     return Result(INCONCLUSIVE, f"the extrapolated limit ({limit:.3g}) is near zero, but the changes"

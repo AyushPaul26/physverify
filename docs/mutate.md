@@ -25,7 +25,8 @@ says nothing.
 **This runs the code under test** (trusted code or the sandbox only). The target file is changed in place
 during the run and restored afterwards, also when the run is stopped with Ctrl-C. If you save the file
 while the run is going on, the run stops, your version is kept, and the code from before the run is
-written next to it as `<file>.physverify-original`. Keep it under version control anyway.
+written next to it as `<file>.physverify-original` (`.physverify-original.1` and so on when a copy
+from an earlier stopped run is still there; it is never written over). Keep it under version control anyway.
 
 `--function NAME` (repeatable) changes only the body of that function, for a file that also holds
 reference code, which must not be changed.
@@ -39,7 +40,7 @@ A survivor is either a gap in the specs or a change that does not alter what the
 equivalent mutant). Look at each one before calling it a gap. A NOT RUN line is a clearer case: no
 test runs that code at all.
 
-On `examples/damped_oscillator.py` the example spec catches 22 of 25 changes. The three survivors all
+On `examples/damped_oscillator.py` the example spec catches 25 of 28 changes. The three survivors all
 change the stage time in `rhs(t + 0.5 * h, mid)`. The oscillator's right-hand side does not depend on t,
 so these changes do not alter the result for that problem, but they would for a forced one: the
 spec only exercises the stage time through the source term. This is the reason AGENTS.md asks for a

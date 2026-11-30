@@ -24,6 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the commit the publish run released, not the default branch as it is now (it may have moved on)
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: server.json must name the package version
         run: |

@@ -31,14 +31,30 @@ def parse_numbers(text: str) -> np.ndarray:
     return np.array([float(t.replace("d", "e").replace("D", "e")) for t in _NUMBER.findall(text)], dtype=float)
 
 
+def _number_text(v) -> str:
+    """An element of a sequence argument as text: integers as integers (2**53 + 1 as a float lost its last digit),
+    everything else with repr of the float, which reads back to the same double."""
+    if isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)):
+        return str(int(v))
+    return repr(float(v))
+
+
+def _all_ints(values) -> bool:
+    """True for a sequence of Python or NumPy integers, which NumPy would otherwise turn into floats or overflow."""
+    a = np.asarray(values, dtype=object).ravel()
+    return a.size > 0 and all(isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_)) for v in a)
+
+
 def _args(template: Sequence[str], params: dict) -> list[str]:
     """Fill the template. An item that is exactly "{name}" with a sequence value becomes one argument per
-    element; numbers are written with repr, so no digits are lost."""
+    element; integers are written exactly and floats with repr, so no digits are lost."""
     out = []
     for item in template:
         m = re.fullmatch(r"\{(\w+)\}", item)
         if m and m.group(1) in params and np.ndim(params[m.group(1)]) > 0:
-            out += [repr(float(v)) for v in np.ravel(params[m.group(1)])]
+            out += [_number_text(v) for v in np.ravel(np.asarray(params[m.group(1)], dtype=object)
+                                                       if _all_ints(params[m.group(1)])
+                                                       else params[m.group(1)])]
             continue
         fmt = {k: (repr(float(v)) if isinstance(v, (float, np.floating)) else v) for k, v in params.items()}
         out.append(item.format(**fmt))

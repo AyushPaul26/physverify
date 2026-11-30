@@ -45,7 +45,6 @@ def load_spec(path):
     when it is loaded and when its checks run, whatever other specs were
     loaded in the same process (see `loaders.spec_modules`).
     """
-    import importlib.util
 
     path = Path(path).resolve()
     if path.suffix == ".toml":  # [[tool.physverify.ode]] tables
@@ -58,12 +57,7 @@ def load_spec(path):
     earlier = {**_LOADED.get(folder, {}), **sys.modules}
     for mod_name, mod in list(earlier.items()):
         if spec_local(mod_name, mod, [folder]):
-            sys.modules.pop(mod_name, None)
-            # a .pyc validated by mtime and size can survive a same-size edit within the same second; drop it
-            try:
-                Path(importlib.util.cache_from_source(mod.__file__)).unlink(missing_ok=True)
-            except (NotImplementedError, ValueError, OSError):
-                pass
+            sys.modules.pop(mod_name, None)  # re-imported from source (loaders._SourceOnlyLoader ignores .pyc)
     own: dict = {}
     _LOADED[folder] = own
     name = "physverify_spec_" + "".join(c if c.isalnum() else "_" for c in str(path))

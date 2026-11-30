@@ -37,11 +37,15 @@ def stencil_order(offsets, weights, deriv: int, *, tol: float = 1e-10, max_order
     if len(offsets) != len(weights):
         raise ValueError("offsets and weights differ in length")
     m = stencil_moments(offsets, weights, deriv + max_order)
-    norm = max(1.0, max(abs(float(w)) for w in weights))
-    if any(abs(float(x)) > tol * norm for x in m[:deriv]):
+    if all(map(_exact, m)):  # rational weights: a moment is zero or it is not (1e-12 is not round-off here)
+        nonzero = [x != 0 for x in m]
+    else:
+        norm = max(1.0, max(abs(float(w)) for w in weights))
+        nonzero = [abs(float(x)) > tol * norm for x in m]
+    if any(nonzero[:deriv]):
         return float(m[deriv]), None
     for n in range(deriv + 1, len(m)):
-        if abs(float(m[n])) > tol * norm:
+        if nonzero[n]:
             return float(m[deriv]), n - deriv
     return float(m[deriv]), max_order
 
@@ -65,7 +69,8 @@ def check_stencil(offsets, weights, deriv: int, *, claimed: int | None = None, d
     name = {1: "first", 2: "second", 3: "third", 4: "fourth"}.get(deriv, f"{deriv}th")
     if order is None:
         return Result(FAIL, f"the stencil does not approximate the {name} derivative: a lower Taylor moment is not zero")
-    if abs(scale - 1) > tol:
+    exact = all(map(_exact, w)) and all(map(_exact, offsets))
+    if (stencil_moments(offsets, w, deriv)[deriv] != 1) if exact else abs(scale - 1) > tol:
         return Result(FAIL, f"the stencil gives {scale:.6g} times the {name} derivative (order {order});"
                             " a factor is missing from the weights or the divisor")
     if claimed is not None and order < claimed:

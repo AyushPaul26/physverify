@@ -134,9 +134,14 @@ def _where(err: np.ndarray, bc: str) -> str:
     return f"{'an' if kind[0] in 'aeiou' else 'a'} {kind} node {tuple(int(i) for i in idx)}"
 
 
-def _finite_or_fail(arr, what):
-    a = np.asarray(arr, dtype=float)
-    if not np.all(np.isfinite(a)):
+def _finite_or_fail(arr, what, compared=None):
+    """`arr` as floats, or a FAIL when it has complex values (casting would drop the imaginary part) or NaN or inf
+    values on the compared nodes (`compared`, a mask; all nodes by default)."""
+    a = np.asarray(arr)
+    if np.iscomplexobj(a):
+        return None, Result(FAIL, f"{what} has complex values; a real field was expected")
+    a = a.astype(float)
+    if not np.all(np.isfinite(a if compared is None or a.shape != compared.shape else a[compared])):
         return None, Result(FAIL, f"{what} has NaN or inf values")
     return a, None
 
@@ -157,14 +162,15 @@ def check_laplacian(apply, dim: int, bc: str, *, ns=(8, 16, 32), order: float = 
             got = apply(u.copy(), p.h)
         except Exception as exc:
             return Result(FAIL, f"apply(u, h) raised {type(exc).__name__}: {exc} on a {dim}D {bc} grid with n = {n}")
-        got, bad = _finite_or_fail(got, f"the Laplacian on n = {n}")
+        if np.shape(got) != u.shape:
+            return Result(FAIL, f"apply returned shape {np.shape(got)} for a grid of shape {u.shape} (n = {n})")
+        # Dirichlet boundary entries are not compared, so they may hold anything (an adapter can mark them NaN)
+        compared = ~p.on_boundary if bc == "dirichlet" else np.ones(u.shape, dtype=bool)
+        got, bad = _finite_or_fail(got, f"the Laplacian on n = {n}", compared)
         if bad:
             return bad
-        if got.shape != u.shape:
-            return Result(FAIL, f"apply returned shape {got.shape} for a grid of shape {u.shape} (n = {n})")
-        err = np.abs(got - p.laplacian(t))
-        if bc == "dirichlet":
-            err = np.where(p.on_boundary, 0.0, err)
+        with np.errstate(invalid="ignore"):
+            err = np.where(compared, np.abs(got - p.laplacian(t)), 0.0)
         if not hs or p.h < min(hs):  # the finest grid, whatever order `ns` is given in (issue #119)
             where = _where(err, bc)
         hs.append(p.h)
