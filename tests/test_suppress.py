@@ -121,3 +121,34 @@ def test_sarif_has_rules_levels_and_locations(tmp_path, monkeypatch):
     assert loc == {"artifactLocation": {"uri": "proj/m.py"}, "region": {"startLine": 5}}
     for r in res:
         assert run["tool"]["driver"]["rules"][r["ruleIndex"]]["id"] == r["ruleId"]
+
+
+def test_a_string_that_looks_like_a_comment_hides_nothing(tmp_path):
+    """Only real comment tokens count (issue #121)."""
+    root = _project(tmp_path, CODE.replace("return np.NaN + y", 'return np.NaN + y, "# pv: ignore"'))
+    assert apply_ignores(scan(root)[0], root)[1] == 0
+    root = _project(tmp_path, CODE.replace("return np.NaN + y", 'return np.NaN + y, "x"  # pv: ignore'))
+    assert apply_ignores(scan(root)[0], root)[1] == 2  # control: the same line with a real comment
+
+
+def test_a_malformed_or_unknown_rule_list_hides_nothing_and_is_reported(tmp_path):
+    for comment, problem in (("# pv: ignore[PV4O1", "malformed"), ("# pv: ignore[PV4O1]", "unknown rule ID PV4O1"),
+                             ("# pv: ignore[]", "empty rule list")):
+        root = _project(tmp_path, CODE.replace("return np.NaN + y", f"return np.NaN + y  {comment}"))
+        problems = []
+        kept, hidden = apply_ignores(scan(root)[0], root, problems)
+        assert hidden == 0 and _rules(kept) == ["PV401", "PV502"], comment
+        assert len(problems) == 1 and problem in problems[0] and "m.py:5" in problems[0], problems
+
+
+def test_the_cli_prints_the_problem(tmp_path, capsys):
+    root = _project(tmp_path, CODE.replace("return np.NaN + y", "return np.NaN + y  # pv: ignore[PV4O1"))
+    main(["scan", str(root)])
+    assert "malformed rule list" in capsys.readouterr().err
+
+
+def test_ignored_is_not_a_directive_and_a_trailing_reason_is_allowed(tmp_path):
+    root = _project(tmp_path, CODE.replace("return np.NaN + y", "return np.NaN + y  # pv: ignored by the team"))
+    assert apply_ignores(scan(root)[0], root)[1] == 0
+    root = _project(tmp_path, CODE.replace("return np.NaN + y", "return np.NaN + y  # pv: ignore[PV401] legacy"))
+    assert _rules(apply_ignores(scan(root)[0], root)[0]) == ["PV502"]

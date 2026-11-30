@@ -8,14 +8,17 @@ the text of its line, not by the line number, so it stays matched when lines abo
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import subprocess
+import tokenize
 from collections import Counter
 from pathlib import Path
 
-_IGNORE = re.compile(r"#\s*pv:\s*ignore(?:\[([A-Za-z0-9_, ]*)\])?", re.I)
+_IGNORE = re.compile(r"#\s*pv:\s*ignore", re.I)
+_RULE_LIST = re.compile(r"\[([A-Za-z0-9_, ]*)\]")
 BASELINE_VERSION = 1
 
 
@@ -34,20 +37,78 @@ def _line_text(root: Path, f, cache: dict) -> str:
     return lines[f.line - 1].strip() if 0 < f.line <= len(lines) else ""
 
 
+def _comments(text: str) -> dict[int, list[str]]:
+    """Line number -> the comment tokens on it. Only real comments count: `s = "# pv: ignore"` is a string and
+    hid the findings on its line (issue #121). A file that does not tokenize keeps the comments read so far."""
+    out: dict[int, list[str]] = {}
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type == tokenize.COMMENT:
+                out.setdefault(tok.start[0], []).append(tok.string)
+    except (tokenize.TokenError, SyntaxError):
+        pass
+    return out
+
+
+def parse_ignores(comment: str) -> tuple[list, list[str]]:
+    """The `# pv: ignore` directives in one comment, and what is wrong with them.
+
+    Each directive is None (every rule) or a set of rule IDs. A rule list without its closing bracket
+    (`# pv: ignore[PV4O1`) used to be read as a bare `# pv: ignore` and hid every rule; it is now reported and
+    hides nothing. Unknown rule IDs are reported too (they can hide nothing)."""
+    from .rules import RULES
+
+    directives: list = []
+    problems: list[str] = []
+    for m in _IGNORE.finditer(comment):
+        after = comment[m.end():]
+        if after.startswith("["):
+            listed = _RULE_LIST.match(after)
+            if not listed:
+                problems.append(f"malformed rule list in {comment.strip()!r}: write # pv: ignore[PV401,PV502]")
+                continue
+            rules = {r.strip().upper() for r in listed.group(1).split(",") if r.strip()}
+            unknown = sorted(r for r in rules if r not in RULES)
+            if unknown:
+                problems.append(f"unknown rule ID{'s' if len(unknown) > 1 else ''} {', '.join(unknown)} in"
+                                f" {comment.strip()!r} (see docs/scan-rules.md)")
+            if not rules:
+                problems.append(f"empty rule list in {comment.strip()!r}")
+                continue
+            directives.append(rules)
+        elif not after or not (after[0].isalnum() or after[0] == "_"):  # `# pv: ignored` is not a directive
+            directives.append(None)
+    return directives, problems
+
+
+def _covers(directives, rule: str) -> bool:
+    return any(d is None or (rule and rule.upper() in d) for d in directives)
+
+
 def ignored_by_comment(finding, line: str) -> bool:
-    """True if `line` carries a `# pv: ignore` comment that covers this finding's rule."""
-    for m in _IGNORE.finditer(line):
-        if m.group(1) is None:
-            return True
-        if finding.rule and finding.rule.upper() in {r.strip().upper() for r in m.group(1).split(",")}:
-            return True
-    return False
+    """True if `line` (one line of source) carries a `# pv: ignore` comment that covers this finding's rule."""
+    directives = [d for c in _comments(line + "\n").get(1, []) for d in parse_ignores(c)[0]]
+    return _covers(directives, finding.rule)
 
 
-def apply_ignores(findings, path) -> tuple[list, int]:
-    """The findings not hidden by a `# pv: ignore` comment on their line, and how many were hidden."""
-    root, cache = Path(path), {}
-    kept = [f for f in findings if not (f.rule and ignored_by_comment(f, _line_text(root, f, cache)))]
+def apply_ignores(findings, path, problems: list | None = None) -> tuple[list, int]:
+    """The findings not hidden by a `# pv: ignore` comment on their line, and how many were hidden.
+    Malformed or unknown directives on those lines are appended to `problems` as text, when it is given."""
+    root, texts = Path(path), {}
+    kept, seen = [], set()
+    for f in findings:
+        if f.path not in texts:
+            texts[f.path] = _comments("\n".join(_lines(root, f.path, {})) + "\n")
+        directives = []
+        for c in texts[f.path].get(f.line, []):
+            found, bad = parse_ignores(c)
+            directives += found
+            for b in bad:
+                if problems is not None and (f.path, f.line, b) not in seen:
+                    seen.add((f.path, f.line, b))
+                    problems.append(f"{f.path}:{f.line}: {b}")
+        if not (f.rule and _covers(directives, f.rule)):
+            kept.append(f)
     return kept, len(findings) - len(kept)
 
 
