@@ -175,3 +175,103 @@ def test_bridge_writes_integers_exactly():
     run = command([sys.executable, "-c", "from decimal import Decimal;import sys;print(Decimal(sys.argv[1])-2**53)",
                    "{x}"])
     assert run(x=[2**53 + 1])[0] == 1.0
+
+
+# --- second round: the recheck of 83b685c ---------------------------------------------------------------
+
+
+def test_json_stdout_survives_buffered_and_exit_time_output(tmp_path):
+    """Text left in sys.__stdout__'s buffer and an atexit print both reached stdout around the JSON."""
+    (tmp_path / "verify_s.py").write_text(
+        "import atexit, sys\natexit.register(print, 'late output')\nsys.__stdout__.write('buffered output')\n"
+        "from physverify import Check, Result\n"
+        "def checks():\n    return [Check('limit', 'one', lambda: Result('PASS', 'ok'))]\n")
+    out = subprocess.run([sys.executable, "-m", "physverify", "run", "verify_s.py", "--json", "-"],
+                         cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0
+    assert json.loads(out.stdout)["checks"][0]["status"] == "PASS"
+    assert "late output" in out.stderr and "buffered output" in out.stderr
+
+
+def test_complex_trajectory_keeps_its_imaginary_part():
+    from physverify.mms import ManufacturedODE, mms_trajectory_study
+
+    m = ManufacturedODE(lambda t: t * t, lambda t, y: 2 * t, du=lambda t: 2 * t)
+    r = mms_trajectory_study(lambda s, y, T, n: np.linspace(0, T, n + 1) ** 2 + 1j, m, 1, [4, 8, 16], 2)
+    assert r.status == "FAIL"
+
+
+def test_agree_with_a_shared_output_buffer():
+    from physverify.identities import check_agree
+
+    buf = np.zeros(1)
+
+    def first(x):
+        buf[:] = x + 1
+        return buf
+
+    def second(x):
+        buf[:] = x
+        return buf
+
+    assert not check_agree(first, second, [np.array([0.0])]).ok
+
+
+def test_step_independence_divergence_and_time_unit():
+    from physverify.steps import check_step_independence
+
+    assert check_step_independence(lambda h: 1 / h, [1, 0.5, 0.49]).status == "FAIL"
+    for unit in (1e-8, 1.0, 1e8):  # the verdict must not depend on the time unit
+        steps = [unit, 0.5 * unit, 0.4 * unit]
+        assert check_step_independence(lambda h: h, steps).status == "FAIL"
+        assert check_step_independence(lambda h, u=unit: 1 + h / u, steps).ok
+
+
+def test_integer_tolerance_and_mixed_integer_float_are_exact():
+    from physverify.identities import check_identity
+    from physverify.quantities import compare_quantities
+
+    e = 2**53 + 3
+    assert not compare_quantities(2 * e + 1, e, rtol=1, atol=0).ok
+    assert not check_identity([("c", 2 * e + 1, e)], rtol=1, atol=0).ok
+    assert compare_quantities(2 * e, e, rtol=1, atol=0).ok
+    assert not compare_quantities(2**53 + 1, float(2**53), rtol=0, atol=0).ok
+    assert not check_identity([("c", 2**53 + 1, float(2**53))], rtol=0, atol=0).ok
+    assert check_identity([("c", 2**53, float(2**53))], rtol=0, atol=0).ok
+
+
+def test_numpy_integer_offsets_keep_a_rational_stencil_exact():
+    from fractions import Fraction
+
+    from physverify.stencils import check_stencil
+
+    assert not check_stencil(np.array([0, 1]), [-1 + Fraction(1, 10**12), 1], 1, claimed=1).ok
+    assert check_stencil(np.array([-1, 0, 1]), np.array([1, -2, 1]), 2, claimed=2).ok
+
+
+def test_exact_tableau_comparison_keeps_small_couplings():
+    from physverify.butcher import compare_tableau
+
+    assert not compare_tableau([[0.5, 1e-15], [1, 0]], [1, 0], "implicit_midpoint", tol=0).ok
+
+
+def test_real_field_stored_as_complex_is_accepted():
+    from physverify.heat import check_source_balance
+
+    assert check_source_balance(lambda p, n: np.full_like(p.u0, 0.1, dtype=complex), 2).ok
+    assert not check_source_balance(lambda p, n: np.full_like(p.u0, 0.1 + 1j, dtype=complex), 2).ok
+
+
+def test_time_grid_near_zero_is_resolved():
+    from physverify.studies import time_grid_check
+
+    assert time_grid_check(lambda n: [0, 2**-50], 0, 2**-50, [1]).ok
+    assert not time_grid_check(lambda n: [0, 0], 0, 2**-50, [1]).ok
+
+
+def test_deprecation_messages_name_the_release():
+    from physverify.agent import DEPRECATION
+    from physverify.probes import deprecation_message
+
+    assert "removal in 0.11.0" in DEPRECATION
+    assert "removal in 0.11.0" in deprecation_message(["edges"])

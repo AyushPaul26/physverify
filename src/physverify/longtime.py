@@ -23,7 +23,7 @@ def drift_exponent(t, q, *, windows: int = 8, floor: float = 0.0) -> tuple[float
     Window i covers (t_end * 2^(i - windows), t_end * 2^(i + 1 - windows)]; the envelope is the largest error in it,
     raised to `floor` so that an error at round-off does not look like growth."""
     t = np.asarray(t, dtype=float)
-    err = np.maximum(abs_difference(q, np.asarray(q)[0])[0], floor)  # integers exactly (2**53 + 1 - 2**53 = 1)
+    err = np.maximum(abs_difference(q, np.asarray(q)[0]), floor)  # integers exactly (2**53 + 1 - 2**53 = 1)
     t = t - t[0]
     tend = t[-1]
     ends, env = [], []
@@ -84,7 +84,7 @@ def check_energy_drift(t, q, *, expect: str = "bounded", max_bounded: float = 0.
     if not np.isfinite(k):
         return Result(INCONCLUSIVE, prefix + "too few samples in the time windows to fit the growth of the error")
     # over the whole run, not only the fitted windows; integer counts are subtracted before any rounding
-    rel = float(np.max(abs_difference(q_given, np.asarray(q_given)[0])[0])) / scale
+    rel = float(np.max(abs_difference(q_given, np.asarray(q_given)[0]))) / scale
     shown = (f"error envelope |q - q0| ~ t^{k:.2f} over the last {len(env)} doublings of time"
              f" (largest relative error {rel:.1e})")
     # the round-off verdict uses the whole run: the windows start after the first one, so a spike of 10 at
