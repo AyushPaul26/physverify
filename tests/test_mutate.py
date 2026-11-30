@@ -51,6 +51,34 @@ def test_mutate_run_restores_the_file(tmp_path, capsys, monkeypatch):
     assert "caught 3 of 3 changes" in out and code == 0
 
 
+def _copy_example(tmp_path):
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    for name in ("damped_oscillator.py", "verify_damped_oscillator.py"):
+        shutil.copy(examples / name, tmp_path / name)
+    return tmp_path / "damped_oscillator.py", [tmp_path / "verify_damped_oscillator.py"]
+
+
+@pytest.mark.parametrize("edit_after", [1, 3])  # an edit between mutants, and one during the last mutant
+def test_an_edit_made_during_the_run_is_never_overwritten(tmp_path, edit_after):
+    from physverify.mutate import EditedDuringRun, run_mutants
+
+    target, specs = _copy_example(tmp_path)
+    original = target.read_bytes()
+    mine = original + b"\n# my edit, saved while the run was going on\n"
+    seen = []
+
+    def progress(m):
+        seen.append(m)
+        if len(seen) == edit_after:
+            target.write_bytes(mine)
+
+    with pytest.raises(EditedDuringRun, match="left your version"):
+        run_mutants(specs, target, 120, 3, progress)
+    assert target.read_bytes() == mine  # the edit is kept
+    assert (tmp_path / "damped_oscillator.py.physverify-original").read_bytes() == original
+    assert len(seen) == edit_after  # nothing more was written after the edit was seen
+
+
 def test_mutate_refuses_when_baseline_fails(tmp_path, capsys, monkeypatch):
     (tmp_path / "solver.py").write_text("X = 1.0\n", encoding="utf-8")
     (tmp_path / "verify_bad.py").write_text("def checks():\n    raise RuntimeError('broken spec')\n", encoding="utf-8")
