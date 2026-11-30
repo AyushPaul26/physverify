@@ -49,6 +49,20 @@ PROBES = ("smoke", "edges", "deadargs", "branches", "roundtrip", "siblings", "kn
 # what `scan --run` runs without --only: the probes that found real defects in the 626-repository sweep (2026-10-26).
 # The others found none there and are kept as opt-in experiments (results/corpus/FEATURES.md).
 DEFAULT_PROBES = ("smoke", "branches")
+# The opt-in ones are deprecated in 0.10.0 and planned for removal in 0.11.0 (issue #132): none found a real
+# defect in that sweep, and they are about 600 lines to maintain.
+DEPRECATED_PROBES = ("edges", "deadargs", "roundtrip", "siblings", "known", "monotone")
+DEPRECATION_ISSUE = "https://github.com/rcgiri-physics/physverify/issues/132"
+
+
+def deprecation_message(probes) -> str:
+    """The warning for the deprecated probes among `probes`, or "" when none is selected."""
+    old = [p for p in probes if p in DEPRECATED_PROBES]
+    if not old:
+        return ""
+    return (f"the probe{'s' if len(old) > 1 else ''} {', '.join(old)} {'are' if len(old) > 1 else 'is'} deprecated "
+            f"and planned for removal in physverify 0.11.0: none found a real defect in the corpus sweep. "
+            f"smoke and branches stay. If you use {'them' if len(old) > 1 else 'it'}, please say so at {DEPRECATION_ISSUE}")
 
 # functions that write, plot, fetch or start things are not called
 _SIDE_EFFECT = re.compile(r"(^|_)(main|run|save|write|plot|show|draw|load|read|download|fetch|open|print|export|"
@@ -176,8 +190,13 @@ def _code_error(detail: str, src: str) -> bool:
 
 
 def probe(path, *, probes=PROBES, timeout: float = 60.0) -> list[Finding]:
-    """Run the probes on every Python file under `path`. Runs the code: trusted code or the sandbox only."""
+    """Run the probes on every Python file under `path`. Runs the code: trusted code or the sandbox only.
+    The default runs all eight; the six in DEPRECATED_PROBES give a FutureWarning (pass `probes=DEFAULT_PROBES`)."""
     from .smoke import OK, TIMEOUT, smoke_script
+
+    message = deprecation_message(probes)
+    if message:
+        warnings.warn(message, FutureWarning, stacklevel=2)
 
     root = Path(path)
     out = []

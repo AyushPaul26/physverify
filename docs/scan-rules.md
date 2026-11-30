@@ -104,6 +104,8 @@ Corpus: added after the 2026-10-24 rescan; not yet measured on the corpus.
 | PV805 | `factorial2-minus-one` | factorial2(2n - 1) at n = 0, which current SciPy returns as 0 |
 | PV806 | `int-step-count` | int(t_end / dt) truncates, so the run can stop one step early |
 
+**Deprecated:** the probes `deadargs`, `edges`, `roundtrip`, `siblings`, `known` and `monotone` below are deprecated in 0.10.0 and planned for removal in 0.11.0 ([issue #132](https://github.com/rcgiri-physics/physverify/issues/132)). Their IDs will not be reused. `smoke` and `branches` stay.
+
 ## `deadargs` (needs `--run`)
 
 Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.

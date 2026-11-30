@@ -152,8 +152,9 @@ def _cmd_smoke(args) -> int:
 
 def _cmd_scan(args) -> int:
     import json
+    import warnings
 
-    from .probes import DEFAULT_PROBES, PROBES, probe
+    from .probes import DEFAULT_PROBES, PROBES, deprecation_message, probe
     from .scan import STAGES, WARN, python_files, scan, to_dict
 
     known = STAGES + PROBES if args.run else STAGES
@@ -171,7 +172,11 @@ def _cmd_scan(args) -> int:
     probes = [s for s in stages if s in PROBES]
     if probes:
         print("physverify: --run calls the code; use it only on code you trust or inside the sandbox", file=sys.stderr)
-        findings += probe(args.path, probes=probes, timeout=args.timeout)
+        if deprecation_message(probes):
+            print(f"warning: {deprecation_message(probes)}", file=sys.stderr)
+        with warnings.catch_warnings():  # said once above, in the command line's own words
+            warnings.simplefilter("ignore", FutureWarning)
+            findings += probe(args.path, probes=probes, timeout=args.timeout)
     from .suppress import apply_baseline, apply_ignores, only_changed, write_baseline
 
     problems: list[str] = []
@@ -360,7 +365,8 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--json", metavar="FILE", help="write findings as JSON to FILE, or to stdout with -")
     sc.add_argument("--run", action="store_true",
                     help="also run the probes smoke and branches, which CALL the code (trusted code or the sandbox only); "
-                         "the experimental probes edges,deadargs,roundtrip,siblings,known,monotone with --only")
+                         "the deprecated probes edges,deadargs,roundtrip,siblings,known,monotone with --only "
+                         "(to be removed in 0.11.0)")
     sc.add_argument("--timeout", type=float, default=60.0, help="with --run: seconds per script or file of functions (default 60)")
     sc.add_argument("--baseline", metavar="FILE", help="leave out the findings listed in FILE (see --write-baseline); report only new ones")
     sc.add_argument("--write-baseline", metavar="FILE", help="write the current findings to FILE as a baseline and exit 0")
