@@ -10,7 +10,7 @@ labels: trial report
 
 **Time to the first successful run**, and where you got stuck (if anywhere):
 
-**Your spec** (paste it or link to it):
+**Your spec** (paste it or link to it; this issue is public, so a small example that shows the problem is enough, and leave out anything private):
 
 **Results.** If you made buggy copies of your solver, one row per copy:
 

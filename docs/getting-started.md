@@ -60,10 +60,10 @@ If you would rather not write Python, the equations can go in `pyproject.toml` a
 ## 4. Other ways to run it
 
 ```bash
-physverify run my_spec.py --html report.html   # a web page with convergence plots
-physverify run my_spec.py --json -             # machine-readable output
-physverify run my_spec.py --budget 60          # at most about a minute per check
-pytest verify_solver.py                        # each check becomes a pytest test (the file name must start with verify_)
+physverify run verify_solver.py --html report.html   # a web page with convergence plots
+physverify run verify_solver.py --json -             # machine-readable output
+physverify run verify_solver.py --budget 60          # at most about a minute per check
+pytest verify_solver.py                               # each check becomes a pytest test (the file name must start with verify_)
 ```
 
 ## What if my code has no source-term hook?
