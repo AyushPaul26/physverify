@@ -43,7 +43,7 @@ jobs:
           done
           echo "physverify $VERSION is not on PyPI"; exit 1
 
-      - uses: sigstore/cosign-installer@v4.1.2
+      - uses: sigstore/cosign-installer@v4.1.4
 
       - name: Download and verify mcp-publisher
         run: |
