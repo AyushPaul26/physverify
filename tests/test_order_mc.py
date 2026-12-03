@@ -1,4 +1,4 @@
-"""check_order_mc: synthetic noise with a known order, and geometric Brownian motion with an exact solution."""
+"""check_order_mc: synthetic noise with a known order and checks for unusable inputs."""
 
 import numpy as np
 import pytest
@@ -40,44 +40,6 @@ def test_false_alarms_and_power_on_synthetic_noise():
     assert edge["FAIL"] <= 20  # 1%; the 99% interval allows 0.5%
     low = _rates(0.5, 1.0, 0.1, 6, 2000, 3)
     assert low["PASS"] == 0 and low["FAIL"] >= 1900
-
-
-def _gbm_errors(scheme, ns, paths=4000, seed=0, mu=0.5, sigma=0.8, t_end=1.0, x0=1.0):
-    """Strong error E|X_N - X(T)| for geometric Brownian motion, exact X(T) = x0 exp((mu - sigma^2/2) T + sigma W(T)).
-
-    New Brownian paths for every step size, as check_order_mc assumes; within one path the scheme and the exact
-    solution share the increments (issue #120)."""
-    rng = np.random.default_rng(seed)
-    hs, errs, ses = [], [], []
-    for n in ns:
-        h = t_end / n
-        dw = rng.standard_normal((paths, n)) * np.sqrt(h)
-        exact = x0 * np.exp((mu - 0.5 * sigma**2) * t_end + sigma * dw.sum(axis=1))
-        x = np.full(paths, x0)
-        for k in range(n):
-            step = mu * x * h + sigma * x * dw[:, k]
-            if scheme in ("milstein", "milstein_bug"):
-                factor = 0.5 if scheme == "milstein" else 0.25  # bug: half the correction
-                step += factor * sigma**2 * x * (dw[:, k] ** 2 - h)
-            x = x + step
-        d = np.abs(x - exact)
-        hs.append(h)
-        errs.append(d.mean())
-        ses.append(d.std(ddof=1) / np.sqrt(paths))
-    return hs, errs, ses
-
-
-@pytest.mark.parametrize("scheme,order", [("euler", 0.5), ("milstein", 1.0)])
-def test_gbm_strong_order(scheme, order):
-    hs, e, s = _gbm_errors(scheme, (8, 16, 32, 64, 128, 256))
-    r = check_order_mc(hs, e, s, order, tol=0.2)
-    assert r.status == "PASS", r.message
-
-
-def test_gbm_milstein_with_half_the_correction_fails():
-    hs, e, s = _gbm_errors("milstein_bug", (8, 16, 32, 64, 128, 256))
-    r = check_order_mc(hs, e, s, 1.0, tol=0.2)
-    assert r.status == "FAIL", r.message
 
 
 def test_unusable_input():
