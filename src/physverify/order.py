@@ -235,6 +235,8 @@ def check_order(
             msg += ("; the error is the same at every resolution, which points to something independent of the step"
                     " (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a"
                     " different problem) rather than to the integrator")
+        msg += (". If the reference is approximate, its error may be the plateau;"
+                " compare successive resolutions instead (the difference between the runs with N and 2N steps)")
         return OrderResult(FAIL, msg, fitted=0.0, **base)
 
     # errors within a factor 100 of the floor are partly round-off and pull the fitted order down; leave them out
