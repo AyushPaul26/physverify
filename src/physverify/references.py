@@ -112,6 +112,58 @@ def cantilever_tip(P: float, L: float, E: float, I: float) -> tuple[float, float
     return P * L**3 / (3 * E * I), P * L**2 / (2 * E * I)
 
 
+def driven_damped_oscillator(
+    t,
+    omega0: float,
+    zeta: float,
+    F: float,
+    Omega: float,
+    x0: float = 0.0,
+    v0: float = 0.0,
+):
+    """Exact solution (x(t), x'(t)) of the underdamped driven harmonic oscillator
+
+        x'' + 2 zeta omega0 x' + omega0^2 x = F cos(Omega t),  x(0) = x0, x'(0) = v0
+
+    for 0 <= zeta < 1 and omega0 > 0, including both transient and steady state (and secular
+    growth at undamped resonance zeta = 0, |Omega| = omega0). Source: Taylor, Classical
+    Mechanics, ch. 5.
+    """
+    if not (math.isfinite(omega0) and omega0 > 0):
+        raise ValueError(f"omega0 must be positive and finite, not {omega0}")
+    if not (math.isfinite(zeta) and 0.0 <= zeta < 1.0):
+        raise ValueError(f"underdamped oscillator requires 0 <= zeta < 1, not {zeta}")
+    t_arr = np.asarray(t, dtype=float)
+    gamma = zeta * omega0
+    omega_d = omega0 * math.sqrt(1.0 - zeta * zeta)
+    denom = (omega0 * omega0 - Omega * Omega) ** 2 + (2.0 * gamma * Omega) ** 2
+
+    if denom == 0.0:
+        # Undamped resonance (zeta == 0 and |Omega| == omega0): x_p(t) = (F / (2 omega0)) t sin(omega0 t).
+        c_w = np.cos(omega0 * t_arr)
+        s_w = np.sin(omega0 * t_arr)
+        xp = (F / (2.0 * omega0)) * t_arr * s_w
+        vp = (F / (2.0 * omega0)) * (s_w + omega0 * t_arr * c_w)
+        c1 = x0
+        c2 = v0 / omega0
+    else:
+        a = F * (omega0 * omega0 - Omega * Omega) / denom
+        b = F * (2.0 * gamma * Omega) / denom
+        c_drive = np.cos(Omega * t_arr)
+        s_drive = np.sin(Omega * t_arr)
+        xp = a * c_drive + b * s_drive
+        vp = -a * Omega * s_drive + b * Omega * c_drive
+        c1 = x0 - a
+        c2 = (v0 - b * Omega + gamma * c1) / omega_d
+
+    decay = np.exp(-gamma * t_arr)
+    c_d = np.cos(omega_d * t_arr)
+    s_d = np.sin(omega_d * t_arr)
+    xh = decay * (c1 * c_d + c2 * s_d)
+    vh = decay * ((-gamma * c1 + omega_d * c2) * c_d + (-gamma * c2 - omega_d * c1) * s_d)
+    return xh + xp, vh + vp
+
+
 # --- quantum mechanics -------------------------------------------------------------------------------
 
 
@@ -264,6 +316,7 @@ REFERENCES = {
     "double_pendulum_acc": "double pendulum angular accelerations (th1, w1, th2, w2 order)",
     "double_pendulum_energy": "double pendulum total energy",
     "cantilever_tip": "cantilever tip deflection and slope under an end load",
+    "driven_damped_oscillator": "driven, damped harmonic oscillator x(t) and x'(t) (underdamped, 0 <= zeta < 1)",
     "infinite_well_energy": "infinite square well levels",
     "barrier_transmission": "square-barrier transmission",
     "tfim_open_ground_energy": "open transverse-field Ising chain ground energy (free fermions)",

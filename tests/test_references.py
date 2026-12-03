@@ -76,6 +76,65 @@ def test_double_pendulum_conserves_its_energy():
     assert abs(R.double_pendulum_energy(y[0], y[1], y[2], y[3], *p) - E0) < 1e-6 * abs(E0)  # RK4, dt = 1e-3, 2 s: drift about 5e-8
 
 
+def _integrate_driven_oscillator(t_eval, omega0: float, zeta: float, F: float, Omega: float, x0: float, v0: float):
+    def rhs(t, y):
+        return np.array([y[1], F * math.cos(Omega * t) - 2.0 * zeta * omega0 * y[1] - omega0 * omega0 * y[0]])
+
+    try:
+        from scipy.integrate import solve_ivp
+    except ImportError:
+        # Tight RK4 fallback when optional scipy is not installed.
+        out = np.empty((2, len(t_eval)), dtype=float)
+        y = np.array([x0, v0], dtype=float)
+        t = 0.0
+        for i, target in enumerate(t_eval):
+            if target > t:
+                steps = max(1, int(math.ceil((target - t) / 1e-4)))
+                h = (target - t) / steps
+                for _ in range(steps):
+                    k1 = rhs(t, y)
+                    k2 = rhs(t + 0.5 * h, y + 0.5 * h * k1)
+                    k3 = rhs(t + 0.5 * h, y + 0.5 * h * k2)
+                    k4 = rhs(t + h, y + h * k3)
+                    y = y + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+                    t += h
+            out[:, i] = y
+        return out[0], out[1]
+
+    sol = solve_ivp(rhs, (0.0, float(t_eval[-1])), [x0, v0], t_eval=t_eval, method="DOP853", rtol=1e-12, atol=1e-14)
+    assert sol.success, sol.message
+    return sol.y[0], sol.y[1]
+
+
+@pytest.mark.parametrize(
+    ("omega0", "zeta", "F", "Omega", "x0", "v0"),
+    [
+        (2.0, 0.2, 1.5, 1.3, 0.7, -0.4),   # general underdamped
+        (2.0, 0.15, 1.2, 2.0, 0.5, 0.3),   # damped resonance: Omega == omega0, zeta > 0
+        (2.3, 0.0, 1.1, 1.7, -0.2, 0.6),   # undamped, off-resonance: zeta == 0, Omega != omega0
+        (2.0, 0.0, 0.9, 2.0, 0.4, -0.5),   # undamped resonance: zeta == 0, Omega == omega0
+    ],
+)
+def test_driven_damped_oscillator_matches_ode_integration(omega0, zeta, F, Omega, x0, v0):
+    ts = np.linspace(0.0, 6.0, 25)
+    x_exact, v_exact = R.driven_damped_oscillator(ts, omega0=omega0, zeta=zeta, F=F, Omega=Omega, x0=x0, v0=v0)
+    x_num, v_num = _integrate_driven_oscillator(ts, omega0, zeta, F, Omega, x0, v0)
+    assert np.max(np.abs(x_exact - x_num)) < 1e-9
+    assert np.max(np.abs(v_exact - v_num)) < 1e-9
+    assert abs(float(x_exact[0]) - x0) < 1e-15
+    assert abs(float(v_exact[0]) - v0) < 1e-15
+
+
+def test_driven_damped_oscillator_listed_and_validates_inputs():
+    assert "driven_damped_oscillator" in R.REFERENCES
+    with pytest.raises(ValueError):
+        R.driven_damped_oscillator(1.0, omega0=0.0, zeta=0.1, F=1.0, Omega=1.0)
+    with pytest.raises(ValueError):
+        R.driven_damped_oscillator(1.0, omega0=1.0, zeta=1.0, F=1.0, Omega=1.0)
+    with pytest.raises(ValueError):
+        R.driven_damped_oscillator(1.0, omega0=1.0, zeta=-0.1, F=1.0, Omega=1.0)
+
+
 def test_quantum_references():
     # infinite well against a fine finite-difference matrix
     n, W = 400, 2.0
