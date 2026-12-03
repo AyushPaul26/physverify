@@ -66,6 +66,15 @@ def heisenberg_open_chain(N: int, J: float, T: float) -> dict:
     return {"e": e, "c": c}
 
 
+def geometric_brownian_motion(t, w, x0: float = 1.0, mu: float = 0.0, sigma: float = 1.0):
+    """Pathwise solution of dX = mu X dt + sigma X dW for initial value x0.
+
+    w is W(t), one Brownian value per path, with W(0) = 0.
+    See Kloeden and Platen, Numerical Solution of Stochastic Differential Equations (1992).
+    """
+    return x0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * np.asarray(w))
+
+
 # --- diffusion and transport -------------------------------------------------------------------------
 
 
@@ -258,6 +267,7 @@ def zernike_osa(n: int, m: int, rho, theta):
 REFERENCES = {
     "ising2d_exact": "2D Ising energy, magnetisation, heat capacity by enumeration (L <= 4)",
     "heisenberg_open_chain": "classical Heisenberg open chain, energy per spin",
+    "geometric_brownian_motion": "geometric Brownian motion for a given Brownian value W(t)",
     "heat_sine_mode": "heat equation sine mode exp(-kappa (n pi / L)^2 t) sin(n pi x / L)",
     "advection_diffusion_gaussian": "moving, spreading Gaussian",
     "semi_infinite_step": "semi-infinite solid with a temperature step (erfc)",
