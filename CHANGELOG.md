@@ -4,6 +4,8 @@
 
 From testing six SciML and PDE repositories with 0.10.0 (2026-12-04).
 
+- **Residual audit** (`physverify.residual.check_residual` and `residual_audit`): a PDE, boundary or initial condition evaluated at a known exact solution must vanish to round-off, relative to the size of the equation's terms. Backend-neutral (NumPy arrays or PyTorch, JAX, TensorFlow tensors), float32 recognised, and an optional `control` residual at a wrong solution that must not vanish. Done by hand in the round for five PINA problems and twelve deepxde examples.
+- **Docs:** `docs/pitfalls.md` explains importing one module of a package whose `__init__` pulls in everything, and the set-up a skipped `__init__` may have done (tensorly's backend in neuraloperator).
 - **Per-part claims in `check_additive`.** `claimed_parts=(3, 2)` checks a claim made about each part of an IMEX pair, such as "third order for the explicit terms", and reports each part's order and linear order. The SIL3 scheme in jax-cfd and NeuralGCM's dinosaur is documented as third order for the explicit terms; its explicit part has order 2 and linear order 3, so a test on y' = lambda y alone shows 3.
 - **`butcher.from_low_storage(A, B)`** turns 2N-storage (Williamson) coefficients into a Butcher table (A, b, c), so `check_tableau` can be used on codes that store only the low-storage form. Tested on Williamson's third-order and Carpenter and Kennedy's five-stage fourth-order methods.
 - **`operators.check_boundary_normals(points, normals, inside)`**: normals have unit length and point out of the domain (x + eps n outside, x - eps n inside). Neumann and flux conditions use these normals directly.

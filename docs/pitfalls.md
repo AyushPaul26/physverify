@@ -93,6 +93,10 @@ solution are lost before the check sees them: the measured errors stall at that 
 INCONCLUSIVE or a plateau FAIL, although the solver converges. A solver that itself computes in float32
 can be checked only down to that level; say so in the test, and stop the resolutions there.
 
+## Importing one module of a package whose `__init__` pulls in everything
+
+Some packages import their whole training stack in `__init__.py` (neuraloperator imports the trainer, data loaders and optional plotting), so testing one numerical module needs many unrelated installs. Installing them is the reliable fix. If you instead stub the parent package to load only the module you test, remember that the skipped `__init__` may also have done set-up the module relies on: in neuraloperator, importing `neuralop.layers` set tensorly's backend to PyTorch, and without it the Fourier-continuation code raised a misleading `TypeError` about tensor types. Repeat that set-up yourself (`tensorly.set_backend("pytorch")`), and run one known-good case first, so a failure from the stub is not taken for a bug in the code.
+
 ## Spec mistakes seen in the October 2026 sessions
 
 Each of these made a correct code look wrong until the spec was fixed:
