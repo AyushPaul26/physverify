@@ -112,6 +112,21 @@ def cantilever_tip(P: float, L: float, E: float, I: float) -> tuple[float, float
     return P * L**3 / (3 * E * I), P * L**2 / (2 * E * I)
 
 
+def _phi1_complex(w):
+    """(exp(w) - 1) / w for complex arrays without cancellation near w = 0."""
+    w = np.asarray(w, dtype=np.complex128)
+    small = np.abs(w) < 1e-4
+    safe = np.where(small, 1.0 + 0.0j, w)
+    a, b = safe.real, safe.imag
+    ea = np.exp(a)
+    s_half = np.sin(0.5 * b)
+    num = (np.expm1(a) - 2.0 * ea * s_half * s_half) + 1j * (ea * np.sin(b))
+    direct = num / safe
+    # Taylor series 1 + w/2 + w^2/6 + w^3/24 + w^4/120 + w^5/720 is accurate past float64 for |w| < 1e-4.
+    series = 1.0 + w * (0.5 + w * (1.0 / 6.0 + w * (1.0 / 24.0 + w * (1.0 / 120.0 + w / 720.0))))
+    return np.where(small, series, direct)
+
+
 def driven_damped_oscillator(
     t,
     omega0: float,
@@ -125,43 +140,45 @@ def driven_damped_oscillator(
 
         x'' + 2 zeta omega0 x' + omega0^2 x = F cos(Omega t),  x(0) = x0, x'(0) = v0
 
-    for 0 <= zeta < 1 and omega0 > 0, including both transient and steady state (and secular
-    growth at undamped resonance zeta = 0, |Omega| = omega0). Source: Taylor, Classical
-    Mechanics, ch. 5.
+    for 0 <= zeta < 1 and omega0 > 0, including both transient and steady state (and exact or
+    near-resonant driving with zero or tiny damping without catastrophic cancellation).
+    Source: Taylor, Classical Mechanics, ch. 5.
     """
     if not (math.isfinite(omega0) and omega0 > 0):
         raise ValueError(f"omega0 must be positive and finite, not {omega0}")
     if not (math.isfinite(zeta) and 0.0 <= zeta < 1.0):
         raise ValueError(f"underdamped oscillator requires 0 <= zeta < 1, not {zeta}")
-    t_arr = np.asarray(t, dtype=float)
-    gamma = zeta * omega0
-    omega_d = omega0 * math.sqrt(1.0 - zeta * zeta)
-    denom = (omega0 * omega0 - Omega * Omega) ** 2 + (2.0 * gamma * Omega) ** 2
 
-    if denom == 0.0:
-        # Undamped resonance (zeta == 0 and |Omega| == omega0): x_p(t) = (F / (2 omega0)) t sin(omega0 t).
-        c_w = np.cos(omega0 * t_arr)
-        s_w = np.sin(omega0 * t_arr)
-        xp = (F / (2.0 * omega0)) * t_arr * s_w
-        vp = (F / (2.0 * omega0)) * (s_w + omega0 * t_arr * c_w)
-        c1 = x0
-        c2 = v0 / omega0
-    else:
-        a = F * (omega0 * omega0 - Omega * Omega) / denom
-        b = F * (2.0 * gamma * Omega) / denom
-        c_drive = np.cos(Omega * t_arr)
-        s_drive = np.sin(Omega * t_arr)
-        xp = a * c_drive + b * s_drive
-        vp = -a * Omega * s_drive + b * Omega * c_drive
-        c1 = x0 - a
-        c2 = (v0 - b * Omega + gamma * c1) / omega_d
+    # Work in dimensionless time tau = omega0 * t and frequency ratio r = |Omega| / omega0 so
+    # extreme scales (e.g. omega0 = 1e-90, F = 1e-180, t = 1e90) never underflow or overflow.
+    tau = np.asarray(t, dtype=float) * omega0
+    r = abs(Omega) / omega0
+    f_scaled = (F / omega0) / omega0
+    u0 = v0 / omega0
+    s = math.sqrt((1.0 - zeta) * (1.0 + zeta))
 
-    decay = np.exp(-gamma * t_arr)
-    c_d = np.cos(omega_d * t_arr)
-    s_d = np.sin(omega_d * t_arr)
-    xh = decay * (c1 * c_d + c2 * s_d)
-    vh = decay * ((-gamma * c1 + omega_d * c2) * c_d + (-gamma * c2 - omega_d * c1) * s_d)
-    return xh + xp, vh + vp
+    # Homogeneous response to initial conditions (x0, u0) in dimensionless time tau.
+    decay = np.exp(-zeta * tau)
+    c_s = np.cos(s * tau)
+    s_s = np.sin(s * tau)
+    x_ic = decay * (x0 * c_s + ((u0 + zeta * x0) / s) * s_s)
+    u_ic = decay * (u0 * c_s - ((x0 + zeta * u0) / s) * s_s)
+
+    # Zero-IC forced response via the Duhamel integral in complex form:
+    #   I_pm(tau) = exp(i r tau) * tau * phi1((lambda_pm - i r) * tau),  lambda_pm = -zeta +/- i s
+    #   z(tau)  = (I_+ - I_-) / (2 i s),   z'(tau) = (lambda_+ I_+ - lambda_- I_-) / (2 i s)
+    # Using phi1 avoids all cancellation at and arbitrarily close to resonance (zeta -> 0, r -> 1).
+    lam_p = complex(-zeta, s)
+    lam_m = complex(-zeta, -s)
+    e_drive = np.cos(r * tau) + 1j * np.sin(r * tau)
+    i_p = e_drive * tau * _phi1_complex((lam_p - 1j * r) * tau)
+    i_m = e_drive * tau * _phi1_complex((lam_m - 1j * r) * tau)
+    z = (i_p - i_m) / (2j * s)
+    u_forced = (lam_p * i_p - lam_m * i_m) / (2j * s)
+
+    x = x_ic + f_scaled * z.real
+    v = omega0 * (u_ic + f_scaled * u_forced.real)
+    return x, v
 
 
 # --- quantum mechanics -------------------------------------------------------------------------------

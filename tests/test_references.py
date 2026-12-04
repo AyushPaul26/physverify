@@ -135,6 +135,25 @@ def test_driven_damped_oscillator_listed_and_validates_inputs():
         R.driven_damped_oscillator(1.0, omega0=1.0, zeta=-0.1, F=1.0, Omega=1.0)
 
 
+def test_driven_damped_oscillator_near_resonance_and_extreme_scales():
+    # 1. Undamped, Omega one ulp from omega0: closed form -> t * sin(t) / 2 and (sin(t) + t cos(t)) / 2
+    t = 1.0
+    x_ulp, v_ulp = R.driven_damped_oscillator(t, omega0=1.0, zeta=0.0, F=1.0, Omega=math.nextafter(1.0, math.inf))
+    assert abs(float(x_ulp) - 0.5 * t * math.sin(t)) < 1e-14
+    assert abs(float(v_ulp) - 0.5 * (math.sin(t) + t * math.cos(t))) < 1e-14
+
+    # 2. Tiny damping right at resonance: x(t) = (t sin(t)/2) * (1 - O(zeta t))
+    for zeta in (1e-12, 1e-14):
+        x_tiny, v_tiny = R.driven_damped_oscillator(t, omega0=1.0, zeta=zeta, F=1.0, Omega=1.0)
+        assert abs(float(x_tiny) - 0.5 * t * math.sin(t)) < 1e-11
+        assert abs(float(v_tiny) - 0.5 * (math.sin(t) + t * math.cos(t))) < 1e-11
+
+    # 3. Extreme scale: omega0 = 1e-90, F = 1e-180, Omega = 0, t = 1e90 -> constant force (F / omega0^2)(1 - cos(omega0 t))
+    x_ext, v_ext = R.driven_damped_oscillator(1e90, omega0=1e-90, zeta=0.0, F=1e-180, Omega=0.0)
+    assert abs(float(x_ext) - (1.0 - math.cos(1.0))) < 1e-15
+    assert abs(float(v_ext) - 1e-90 * math.sin(1.0)) < 1e-104
+
+
 def test_quantum_references():
     # infinite well against a fine finite-difference matrix
     n, W = 400, 2.0
