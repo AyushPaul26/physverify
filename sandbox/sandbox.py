@@ -132,6 +132,16 @@ def stack_hint(output: str) -> str:
     return f"a dependency needs {', '.join(found)}, which this image ({IMAGE}) does not have either"
 
 
+def sdist_hint(output: str, source: bool) -> str:
+    """A suggestion when a wheels-only install found no wheel: the package may be published as an sdist only
+    (phiml, 2026-12), which `deps --source` builds inside the container."""
+    if source or "No matching distribution found" not in output:
+        return ""
+    names = sorted(set(re.findall(r"No matching distribution found for ([^\s;]+)", output)))
+    return (f"no wheel found for {', '.join(names)}; if it is published as source only, rerun with `deps --source`"
+            " (its build script then runs inside the container)")
+
+
 def build(stack=None):
     if stack == "latest":
         args = ["--build-arg", "STACK=numpy scipy sympy matplotlib pytest"]
@@ -199,7 +209,7 @@ def deps(repo_id, packages=(), clean=False, source=False, prefix=False):
                 "--prefix=/deps" if prefix else "--target=/deps",
                 "--constraint=/opt/constraints.txt", *what],
                name, DEPS_TIME_LIMIT, keep=out)
-    hint = stack_hint("".join(out)) if rc else ""
+    hint = (stack_hint("".join(out)) or sdist_hint("".join(out), source)) if rc else ""
     if hint:
         print(f"physverify sandbox: {hint}")
     # pip's last lines are often only its upgrade notice, which reads the same after a success and a failure
@@ -244,7 +254,13 @@ def run(repo_id, script, extra, *, read_only_repo=False, py314_shim=False):
     if py314_shim and read_only_repo:
         sys.exit("--py314-shim edits the copy, so it cannot be used with --read-only-repo")
     if read_only_repo:
-        repo_mount, start = ["-v", f"{repo}:/repo:ro", "-e", "PHYSVERIFY_REPO=/repo"], ["python"]
+        # no runner here, so the repository goes on the import path directly (after the deps paths)
+        paths = (prefix_env[1].split("=", 1)[1] if prefix_env else "/deps").split(":") + ["/repo"]
+        if (repo / "src").is_dir():
+            paths.append("/repo/src")
+        prefix_env = prefix_env[2:]  # its PYTHONPATH is merged into paths above
+        repo_mount = ["-v", f"{repo}:/repo:ro", "-e", "PHYSVERIFY_REPO=/repo", "-e", "PYTHONPATH=" + ":".join(paths)]
+        start = ["python"]
     else:
         repo_mount = ["-v", f"{repo}:/repo-src:ro", "-v", f"{Path(__file__).resolve().parent}:/pv:ro",
                       "-e", "PHYSVERIFY_REPO_SRC=/repo-src", "-e", "PHYSVERIFY_REPO=/tmp/repo",

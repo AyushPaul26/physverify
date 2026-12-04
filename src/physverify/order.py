@@ -146,6 +146,27 @@ def check_exact(hs, errors, *, floor: float = 1e-12, scale: float = 1.0) -> Orde
     return OrderResult(FAIL, msg, fitted=fitted, **base)
 
 
+def _growth_hint(h, e) -> str:
+    """A note when the error grows steadily as the step shrinks, as error ~ h^-q.
+
+    Seen twice in the 2026-12 SciML round: a Laplacian evaluated in float32 (round-off amplified by 1/h^2, the
+    test's fault) and an FC-Legendre derivative with a fixed slope mismatch at the boundary (error ~ 1/h, a real
+    limit of the method)."""
+    rising = np.diff(e) > 0
+    k = len(rising)
+    while k and rising[k - 1]:
+        k -= 1
+    h, e = np.asarray(h)[k:], np.asarray(e)[k:]  # the trailing run over which the error rises
+    if len(e) < 3:
+        return ""
+    q = -fit_order_error(h, e)[0]
+    if q < 0.3:
+        return ""
+    return (f"; over the finest {len(e)} resolutions the error grows as the step shrinks, roughly like h^-{q:.1f}: round-off amplified by the step (single"
+            " precision, or a difference quotient of noisy data) grows like h^-k for a k-th derivative, while a fixed"
+            " defect such as a kink, a jump or a boundary value that does not converge gives about h^-1")
+
+
 def check_order(
     hs,
     errors,
@@ -235,6 +256,9 @@ def check_order(
             msg += ("; the error is the same at every resolution, which points to something independent of the step"
                     " (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a"
                     " different problem) rather than to the integrator")
+        growth = _growth_hint(h_m, e_m)
+        if growth:
+            msg += growth
         msg += (". If the reference is approximate, its error may be the plateau;"
                 " compare successive resolutions instead (the difference between the runs with N and 2N steps)")
         return OrderResult(FAIL, msg, fitted=0.0, **base)
@@ -261,6 +285,13 @@ def check_order(
                     " reaches it, so the steps may be too coarse (pre-asymptotic): repeat with finer steps before"
                     " calling this a bug")
         status = FAIL
+        if expected >= 3 and abs(p - 1) < 0.3:
+            # neuraloperator FourierDiff (2026-12): a spectral derivative sampled on linspace(0, L, n), endpoint
+            # included, while the code assumes x_j = j L / n, converged at exactly first order. Not for claims
+            # below 3, where order 1 is the usual sign of a code bug and the note would only add length.
+            msg += ("; order near 1 for a high-order method comes from a code bug or from the test setup: check that"
+                    " the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that"
+                    " no boundary or initial value is only first order")
         if np.any(np.diff(e_f) >= 0):
             msg += ("; the errors are not monotone over the fitted resolutions, which happens when the leading error"
                     " term changes sign or round-off is reached: try another test problem before calling this a bug")

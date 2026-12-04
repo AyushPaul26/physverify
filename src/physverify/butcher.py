@@ -537,6 +537,33 @@ def check_dense_output(A, b_of_theta, *, claimed: int, label: str = "", thetas=N
                                  f" {tested} (claimed {claimed}; {shown})")
 
 
+def from_low_storage(A, B):
+    """The Butcher table (A, b, c) of a 2N-storage ("Williamson") Runge-Kutta method.
+
+    Williamson (1980, J. Comput. Phys. 35, 48) and Carpenter & Kennedy (1994, NASA TM-109112) give these methods by
+    two coefficient lists, for stages k = 1..s:  dU_k = A_k dU_{k-1} + h f(u_{k-1}),  u_k = u_{k-1} + B_k dU_k,
+    with dU_0 = 0 (so A_1 has no effect). Many CFD and spectral codes store only (A, B) and the stage times, so
+    the table is needed before `check_tableau` can be used. Compare the returned c with the code's stage times:
+    a code that evaluates time-dependent terms at other times than these is wrong even if the order is right.
+    Example: Williamson's third-order method, A = [0, -5/9, -153/128], B = [1/3, 15/16, 8/15], gives c = [0, 1/3, 3/4].
+    """
+    A2 = np.asarray(A, dtype=float).ravel()
+    B2 = np.asarray(B, dtype=float).ravel()
+    if A2.size != B2.size or A2.size == 0:
+        raise ValueError(f"A and B must have the same, nonzero length (got {A2.size} and {B2.size})")
+    s = B2.size
+    d = np.zeros(s)  # dU_k as a combination of h f(u_0), ..., h f(u_{s-1})
+    w = np.zeros(s)  # u_k - u_0 as the same combination
+    tab = np.zeros((s, s))
+    for k in range(s):
+        d = A2[k] * d
+        d[k] += 1.0
+        w = w + B2[k] * d
+        if k + 1 < s:
+            tab[k + 1] = w
+    return tab, w, tab.sum(axis=1)
+
+
 # --- additive (IMEX, ARK) methods -------------------------------------------------------------------
 # y' = f1(y) + f2(y) + ..., each part with its own table (A^v, b^v) sharing the stages. The method has order
 # p exactly when b^{v(root)} . Phi(t) = 1/gamma(t) for every rooted tree of at most p vertices with every
@@ -586,9 +613,14 @@ def additive_order_residuals(As, bs, max_order: int = 4) -> dict:
 
 
 def check_additive(As, bs, cs=None, *, claimed: int, label: str = "", tol: float = 1e-8,
-                   max_order: int | None = None) -> Result:
+                   max_order: int | None = None, claimed_parts=None) -> Result:
     """PASS when the additive (IMEX/ARK) method of the parts (A^v, b^v) has the claimed order as a pair,
     coupling conditions included; FAIL otherwise, saying whether the parts alone or only the coupling fail.
+
+    `claimed_parts` (one order per part, None to skip a part) checks a claim made about the parts separately,
+    such as "third order for the explicit terms, second order for the implicit terms". Each part's order and
+    linear order (on y' = lambda y) are reported: jax-cfd and NeuralGCM's dinosaur documented SIL3 (Whitaker &
+    Kar 2013) as third order explicitly, but its explicit part has order 2 and linear order 3 (2026-12).
 
     If `cs` is given, each part's row sums must equal its c, and the parts' c must agree with each other
     (the usual assumption of the coupling conditions; a pair with different nodes needs more conditions
@@ -633,6 +665,20 @@ def check_additive(As, bs, cs=None, *, claimed: int, label: str = "", tol: float
         notes.append("the parts have different nodes c: the conditions checked here are complete for an autonomous"
                      " problem, but when each part evaluates f at its own time t + c h, time is not one shared variable"
                      " and further conditions apply (not checked; to check them, write t as a state variable)")
+    if claimed_parts is not None:
+        if len(claimed_parts) != len(As):
+            return Result(FAIL, prefix + f"{len(claimed_parts)} part claims for {len(As)} parts; invalid input, nothing checked")
+        for v, (A, b, q) in enumerate(zip(As, bs, claimed_parts)):
+            if q is None:
+                continue
+            p_v = tableau_order(A, b, max_order=max(q + 1, 2), tol=tol)
+            lin = linear_order(A, b, max_order=max(q + 2, 3), tol=tol)
+            part = f"part {v + 1} has order {p_v} (linear order {lin})"
+            if p_v < q:
+                extra = (f"; a convergence test on y' = lambda*y alone would show {lin} and miss this" if lin >= q else "")
+                fails.append(f"{part}, claimed {q}" + extra)
+            else:
+                notes.append(f"{part}, claimed {q}: confirmed")
     if p_all < claimed:
         if p_pure >= claimed:
             fails.insert(0, f"each part has order {claimed} alone, but the coupling conditions hold only up to order"
