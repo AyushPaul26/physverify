@@ -23,7 +23,6 @@ import numpy as np
 
 from .checks import FAIL, INCONCLUSIVE, PASS, Result, no_evidence
 
-
 TINY_TERMS = 1e-12  # terms this small are taken for zero: no scale can be read from them
 
 
