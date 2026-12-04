@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from physverify.checks import FAIL, PASS
+from physverify.checks import FAIL, INCONCLUSIVE, PASS
 from physverify.identities import (
     check_agree,
     check_derivative,
@@ -144,8 +144,47 @@ def test_derivative_check_and_fd():
     f = lambda x: np.exp(-x) * np.sin(3 * x)  # noqa: E731
     df = lambda x: np.exp(-x) * (3 * np.cos(3 * x) - np.sin(3 * x))  # noqa: E731
     assert check_derivative(f, df, [0.0, 0.4, 2.0]).status == PASS
-    assert check_derivative(f, lambda x: df(x) + 1e-3 * np.cos(x), [0.4]).status == FAIL
+    bad = check_derivative(f, lambda x: df(x) + 1e-3 * np.cos(x), [0.4])
+    assert bad.status == FAIL and "wrong derivative" in bad.message
     assert abs(fd_derivative(np.cos, 0.3, order=2) + math.cos(0.3)) < 1e-6
+
+
+def test_check_derivative_step_diagnosis():
+    # Smooth, correct function: verdict is PASS and no extra f evaluations occur
+    calls = 0
+
+    def smooth(x):
+        nonlocal calls
+        calls += 1
+        return math.sin(2.0 * x)
+
+    res_ok = check_derivative(smooth, lambda x: 2.0 * math.cos(2.0 * x), [0.5])
+    assert res_ok.status == PASS
+    assert calls == 4  # one Richardson central-difference call (h and h/2)
+
+    # Wrong analytic derivative: steady disagreement across step sizes -> FAIL
+    res_wrong = check_derivative(smooth, lambda x: 2.0 * math.cos(2.0 * x) + 0.05, [0.5])
+    assert res_wrong.status == FAIL
+    assert "steady" in res_wrong.message and "wrong derivative" in res_wrong.message
+
+    # Small kink near the evaluation point: finite difference is limited by non-smoothness -> INCONCLUSIVE
+    x0 = 0.5
+    h0 = np.cbrt(np.finfo(float).eps) * max(1.0, abs(x0))
+    kink = lambda x: x * x + 0.02 * max(0.0, x - (x0 + 0.4 * h0))  # noqa: E731
+    res_kink = check_derivative(kink, lambda x: 2.0 * x, [x0])
+    assert res_kink.status == INCONCLUSIVE
+    assert "limited by the finite difference" in res_kink.message
+
+    # Noisy function (e.g. solver tolerance / roundoff floor): difference grows as h shrinks -> INCONCLUSIVE
+    noisy = lambda x: math.sin(x) + 1e-8 * math.sin(1e9 * x)  # noqa: E731
+    res_noisy = check_derivative(noisy, math.cos, [0.7])
+    assert res_noisy.status == INCONCLUSIVE
+    assert "limited by the finite difference" in res_noisy.message
+
+    # Ambiguous step variation (neither steady nor >= 2x change): reports cannot tell
+    f_amb = lambda x: x * x + 1.8e-3 * (x - x0) * abs(x - x0) / h0  # noqa: E731
+    res_amb = check_derivative(f_amb, lambda x: 2.0 * x - 1.0e-3, [x0], h=h0)
+    assert res_amb.status == INCONCLUSIVE and "cannot tell" in res_amb.message
 
 
 def test_margules_activity_derivative():

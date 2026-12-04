@@ -109,6 +109,15 @@ def check_agree(a: Callable, b: Callable, inputs: Iterable, *, rtol: float = 1e-
     return _verdict(f"{names[0]} agrees with {names[1]}", cases, rtol, atol)
 
 
+def _default_fd_step(x: float, order: int) -> float:
+    scale = max(1.0, abs(x))
+    if order == 1:
+        return float(np.cbrt(np.finfo(float).eps) * scale)
+    if order == 2:
+        return float(np.finfo(float).eps ** 0.25 * scale)
+    raise ValueError("order must be 1 or 2")
+
+
 def fd_derivative(f: Callable, x, *, h: float | None = None, order: int = 1):
     """Central finite-difference derivative of f at x (scalar x), with one Richardson step.
 
@@ -117,15 +126,74 @@ def fd_derivative(f: Callable, x, *, h: float | None = None, order: int = 1):
     combines h and h/2 to cancel the leading error term.
     """
     x = float(x)
+    step = float(h) if h is not None else _default_fd_step(x, order)
     if order == 1:
-        h = h or np.cbrt(np.finfo(float).eps) * max(1.0, abs(x))
         d = lambda s: (np.asarray(f(x + s)) - np.asarray(f(x - s))) / (2 * s)  # noqa: E731
     elif order == 2:
-        h = h or np.finfo(float).eps ** 0.25 * max(1.0, abs(x))
         d = lambda s: (np.asarray(f(x + s)) - 2 * np.asarray(f(x)) + np.asarray(f(x - s))) / (s * s)  # noqa: E731
     else:
         raise ValueError("order must be 1 or 2")
-    return (4 * d(h / 2) - d(h)) / 3
+    return (4 * d(step / 2) - d(step)) / 3
+
+
+def _diagnose_derivative_mismatch(
+    f: Callable, x, got, ref0, *, order: int, h: float | None, rtol: float, atol: float
+) -> tuple[str, str]:
+    """Repeat the finite-difference comparison at smaller steps to tell a wrong derivative from
+    finite-difference limits (noise or a non-smooth function near `x`).
+
+    Returns `(status, detail)` where `status` is FAIL for a steady disagreement (or non-finite
+    analytic derivative) and INCONCLUSIVE when the difference varies strongly with step size or
+    cannot be classified cleanly.
+    """
+    got_arr = as_numbers(got)
+    if not np.all(np.isfinite(got_arr)):
+        return FAIL, "analytic derivative is non-finite"
+
+    x_val = float(x)
+    h0 = float(h) if h is not None else _default_fd_step(x_val, order)
+    steps = (h0, h0 / 2, h0 / 4, h0 / 8)
+    refs = [ref0] + [fd_derivative(f, x_val, h=s, order=order) for s in steps[1:]]
+    probes = [_worst(got, r, rtol, atol) for r in refs]
+    excesses = [p[0] for p in probes]
+    errs = [p[1] for p in probes]
+
+    step_str = ", ".join(f"{s:.2g}" for s in steps)
+    err_str = ", ".join(f"{e:.3g}" for e in errs)
+    if not all(np.isfinite(e) for e in errs):
+        return (
+            INCONCLUSIVE,
+            f"step-size check at h = [{step_str}] gave |difference| = [{err_str}]; "
+            "cannot tell whether the derivative is wrong or limited by the finite difference",
+        )
+
+    min_err, max_err = min(errs), max(errs)
+    if any(ex <= 0 for ex in excesses):
+        return (
+            INCONCLUSIVE,
+            f"step-size check at h = [{step_str}] gave |difference| = [{err_str}] "
+            "(agrees at smaller h); disagreement at the initial step looks limited by the finite "
+            "difference (non-smooth function or step too large) rather than a wrong derivative",
+        )
+    if min_err > 0 and max_err >= 2.0 * min_err:
+        trend = "grows" if errs[-1] > errs[0] * 1.5 else "changes"
+        return (
+            INCONCLUSIVE,
+            f"step-size check at h = [{step_str}] gave |difference| = [{err_str}] "
+            f"(difference {trend} as h shrinks); disagreement looks limited by the finite "
+            "difference (noisy or non-smooth function) rather than a wrong derivative",
+        )
+    if min_err > 0 and max_err <= 1.25 * min_err:
+        return (
+            FAIL,
+            f"step-size check at h = [{step_str}] gave |difference| = [{err_str}] "
+            "(stays steady as h shrinks); points to a wrong derivative",
+        )
+    return (
+        INCONCLUSIVE,
+        f"step-size check at h = [{step_str}] gave |difference| = [{err_str}]; "
+        "cannot tell whether the derivative is wrong or limited by the finite difference",
+    )
 
 
 def check_derivative(f: Callable, df: Callable, points: Iterable, *, order: int = 1, h: float | None = None,
@@ -136,9 +204,23 @@ def check_derivative(f: Callable, df: Callable, points: Iterable, *, order: int 
     activity-coefficient derivative dropped a term, and comparing it with finite differences of the
     activity coefficients themselves showed agreement to 1e-10, so the claim was wrong. The default
     tolerance allows for the finite-difference error; tighten it only with a well-scaled `h`.
+
+    When the first comparison fails, the worst point is re-checked at smaller step sizes to tell a
+    wrong derivative (disagreement stays steady as `h` shrinks, FAIL) from a disagreement limited by
+    the finite difference (noisy or non-smooth `f`, where the difference changes or grows with `h`,
+    INCONCLUSIVE). No extra evaluations of `f` run when the initial comparison passes.
     """
-    cases = [(f"x = {p!r}", df(p), fd_derivative(f, p, h=h, order=order)) for p in points]
-    return _verdict(f"{'first' if order == 1 else 'second'} derivative agrees with finite differences", cases, rtol, atol)
+    pts = list(points)
+    evaluated = [(p, df(p), fd_derivative(f, p, h=h, order=order)) for p in pts]
+    cases = [(f"x = {p!r}", got, ref) for p, got, ref in evaluated]
+    result = _verdict(f"{'first' if order == 1 else 'second'} derivative agrees with finite differences", cases, rtol, atol)
+    if result.status != FAIL:
+        return result
+    worst_pt = max(evaluated, key=lambda item: _worst(item[1], item[2], rtol, atol)[0])
+    status, note = _diagnose_derivative_mismatch(
+        f, worst_pt[0], worst_pt[1], worst_pt[2], order=order, h=h, rtol=rtol, atol=atol
+    )
+    return Result(status, f"{result.message}; {note}")
 
 
 def check_identity(cases: Iterable, *, rtol: float = 1e-9, atol: float = 0.0, what: str = "identity") -> Result:
