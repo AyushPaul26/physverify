@@ -44,6 +44,15 @@ def test_order_too_high_fails_unless_upper_tolerance_is_widened():
 def test_plateau_fails():
     result = check_order(HS, [2e-2, 2e-2, 1.9e-2, 1.9e-2], 4.0)
     assert result.status == FAIL and "does not decrease" in result.message
+    assert "reference is approximate" in result.message
+    assert "compare successive resolutions" in result.message
+
+
+def test_pass_does_not_mention_approximate_reference():
+    result = check_order(HS, [3.0 * h**4 for h in HS], 4.0)
+    assert result.status == PASS
+    assert "reference is approximate" not in result.message
+    assert "compare successive resolutions" not in result.message
 
 
 def test_roundoff_level_errors_are_exact_not_failures():
