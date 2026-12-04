@@ -75,6 +75,21 @@ def geometric_brownian_motion(t, w, x0: float = 1.0, mu: float = 0.0, sigma: flo
     return x0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * np.asarray(w))
 
 
+def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
+    """Return (mean, variance) of dX = -theta X dt + sigma dW from deterministic x0.
+
+    W is standard real Brownian motion. At theta = 0 the variance is sigma^2 t.
+    For theta > 0 the invariant variance is sigma^2 / (2 theta).
+    Euler-Maruyama instead has stationary variance sigma^2 / [theta (2 - theta dt)]
+    when 0 < theta dt < 2.
+    See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
+    """
+    t = np.asarray(t, dtype=float)
+    if theta == 0:
+        return x0 + np.zeros_like(t), sigma**2 * t
+    return x0 * np.exp(-theta * t), sigma**2 * (-np.expm1(-2 * theta * t) / (2 * theta))
+
+
 # --- diffusion and transport -------------------------------------------------------------------------
 
 
@@ -82,6 +97,27 @@ def heat_sine_mode(x, t, L: float = 1.0, kappa: float = 1.0, mode: int = 1):
     """u_t = kappa u_xx on [0, L], u = 0 at both ends, u(x, 0) = sin(mode pi x / L)."""
     k = mode * np.pi / L
     return np.exp(-kappa * k * k * t) * np.sin(k * np.asarray(x, dtype=float))
+
+
+def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0):
+    """Return (mean, variance) of one real mode of u_t = kappa u_xx + sigma xi on [0, L).
+
+    For unit space-time white noise xi, each L2-orthonormal coordinate has Brownian
+    amplitude sigma: 1/sqrt(L) at n = 0 and sqrt(2/L) times cos or sin(2 pi n x/L)
+    at n >= 1. Its decay rate is theta = kappa (2 pi n/L)^2, and its invariant
+    variance is sigma^2 / (2 theta) for theta > 0. The mean mode has mean a0
+    and variance sigma^2 t.
+
+    On a uniform grid the unpropagated Brownian kick scales as sigma sqrt(dt/dx).
+    On an even grid the Nyquist mode is real only, with basis (-1)^j / sqrt(L).
+    See Da Prato & Zabczyk (2014), ch. 5, doi:10.1017/CBO9781107295513 and
+    Lord, Powell & Shardlow (2014), chs. 8 and 10, doi:10.1017/CBO9781139017329.
+    """
+    if not isinstance(n, (int, np.integer)) or n < 0:
+        raise ValueError("n must be a non-negative integer Fourier index")
+    if not (math.isfinite(L) and L > 0 and math.isfinite(kappa) and kappa >= 0):
+        raise ValueError("L must be positive and kappa non-negative, both finite")
+    return ornstein_uhlenbeck_law(a0, kappa * (2 * np.pi * n / L)**2, sigma, t)
 
 
 def advection_diffusion_gaussian(x, t, x0: float, sigma0: float, v: float = 0.0, D: float = 0.0):
@@ -337,7 +373,9 @@ REFERENCES = {
     "ising2d_exact": "2D Ising energy, magnetisation, heat capacity by enumeration (L <= 4)",
     "heisenberg_open_chain": "classical Heisenberg open chain, energy per spin",
     "geometric_brownian_motion": "geometric Brownian motion for a given Brownian value W(t)",
+    "ornstein_uhlenbeck_law": "exact Ornstein-Uhlenbeck transition mean and variance",
     "heat_sine_mode": "heat equation sine mode exp(-kappa (n pi / L)^2 t) sin(n pi x / L)",
+    "periodic_heat_mode_law": "exact periodic stochastic heat-mode mean and variance",
     "advection_diffusion_gaussian": "moving, spreading Gaussian",
     "semi_infinite_step": "semi-infinite solid with a temperature step (erfc)",
     "double_pendulum_acc": "double pendulum angular accelerations (th1, w1, th2, w2 order)",

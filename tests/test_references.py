@@ -351,9 +351,72 @@ def test_gbm_initial_value_and_deterministic_limit():
                                [3 * math.e, 3 * math.e])
 
 
+@pytest.mark.parametrize("theta", [0.0, 1e-18, 1.8])
+def test_ou_one_step_moments_with_standard_real_brownian_noise(theta):
+    """One unit-variance Brownian driver, with no spatial or Fourier scaling."""
+    x0, sigma, h, paths = -0.8, 0.7, 0.4, 32768
+    # Integrate the squared convolution kernel independently of the closed form.
+    nodes, weights = np.polynomial.legendre.leggauss(16)
+    draw_variance = sigma**2 * h / 2 * np.dot(weights, np.exp(-theta * h * (nodes + 1)))
+    draw_mean = x0 * math.exp(-theta * h)
+    samples = draw_mean + np.sqrt(draw_variance) * np.random.default_rng(146).standard_normal(paths)
+    mean, variance = R.ornstein_uhlenbeck_law(x0, theta, sigma, h)
+
+    assert R.ornstein_uhlenbeck_law(x0, theta, sigma, 0) == (x0, 0)
+    assert mean == pytest.approx(draw_mean, rel=1e-14)
+    assert variance == pytest.approx(draw_variance, rel=1e-14)
+    # Six Gaussian standard errors for both the mean and the unbiased sample variance.
+    assert abs(samples.mean() - mean) <= 6 * np.sqrt(variance / paths)
+    assert abs(samples.var(ddof=1) - variance) <= 6 * variance * np.sqrt(2 / (paths - 1))
+
+
+@pytest.mark.parametrize("steps", [1, 48])
+def test_periodic_heat_modes_with_grid_white_noise_and_real_orthonormal_fourier_basis(steps):
+    """Grid kicks have variance sigma^2 dt/dx in a real L2-orthonormal Fourier basis."""
+    N, L, kappa, sigma, dt, paths = 8, 3.0, 0.15, 0.7, 0.4, 8192
+    theta = kappa * (2 * np.pi * np.arange(N // 2 + 1) / L)**2
+    decay = np.exp(-theta * dt)
+    gain = np.ones_like(decay)
+    gain[1:] = np.sqrt((1 - decay[1:]**2) / (2 * theta[1:] * dt))
+    rng = np.random.default_rng(1460)
+    u_hat = np.zeros((paths, N // 2 + 1), dtype=complex)
+    for _ in range(steps):
+        kick = sigma * np.sqrt(dt / (L / N)) * rng.standard_normal((paths, N))
+        u_hat = decay * u_hat + gain * np.fft.rfft(kick)
+
+    # DC and Nyquist have one real coordinate each. Interior modes have cos and sin coordinates.
+    u_hat *= np.sqrt(L) / N
+    interior = np.sqrt(2) * u_hat[:, 1:-1]
+    coords = np.column_stack((u_hat[:, 0].real, interior.real, -interior.imag, u_hat[:, -1].real))
+    modes = [0, 1, 2, 3, 1, 2, 3, 4]
+    t = steps * dt
+    expected = np.array([R.periodic_heat_mode_law(n, L, kappa, sigma, t)[1] for n in modes])
+    assert R.periodic_heat_mode_law(0, L, kappa, sigma, t, a0=2.0) == (2.0, sigma**2 * t)
+    np.testing.assert_array_equal(u_hat[:, [0, -1]].imag, 0)
+    if steps > 1:
+        # The slowest damped mode's finite-time deficit exp(-2 theta[1] t) is < 2e-11.
+        stationary = sigma**2 / (2 * theta[modes[1:]])
+        np.testing.assert_allclose(expected[1:], stationary, rtol=2e-11, atol=0)
+        expected[1:] = stationary
+    # Across the eight real coordinates, six Gaussian variance SEs leave ample familywise margin.
+    np.testing.assert_allclose(coords.var(axis=0, ddof=1), expected, rtol=6 * np.sqrt(2 / (paths - 1)), atol=0)
+
+
+@pytest.mark.parametrize("n,L,kappa", [(-1, 1, 1), (0.5, 1, 1), (1, 0, 1), (1, 1, -1)])
+def test_periodic_heat_mode_rejects_invalid_fourier_parameters(n, L, kappa):
+    with pytest.raises(ValueError):
+        R.periodic_heat_mode_law(n, L, kappa, 1, 0.1)
+
+
 def test_references_listing_names_real_functions():
     for name in R.REFERENCES:
         assert callable(getattr(R, name))
+
+
+def test_references_keys_and_descriptions_are_ascii():
+    for name, description in R.REFERENCES.items():
+        name.encode("ascii")
+        description.encode("ascii")
 
 
 def test_zernike_osa_is_orthonormal_on_the_unit_disk():
