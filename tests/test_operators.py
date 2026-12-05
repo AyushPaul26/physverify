@@ -175,3 +175,30 @@ def test_path():
     res = check_path(jumped, segment_lengths=1.0)
     assert res.status == "FAIL" and "segment 2" in res.message
     assert check_path(jumped[:4] + [(1, -1, 0)], closed=True).status == "FAIL"
+
+
+def test_check_boundary_normals_disk_and_square():
+    from physverify.operators import check_boundary_normals
+    th = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    x = np.c_[np.cos(th), np.sin(th)]
+    disk = lambda p: np.sum(p ** 2, axis=1) < 1
+    assert check_boundary_normals(x, x, disk).status == "PASS"
+    r = check_boundary_normals(x, -x, disk)
+    assert r.status == "FAIL" and "40 point inward" in r.message
+    r = check_boundary_normals(x, 2 * x, disk)
+    assert r.status == "FAIL" and "not unit length" in r.message
+    # unit square: the right side, with one normal pointing along the side (tangent)
+    y = np.linspace(0.1, 0.9, 9)
+    p = np.c_[np.ones_like(y), y]
+    nrm = np.tile([1.0, 0.0], (9, 1))
+    sq = lambda q: np.all((q > 0) & (q < 1), axis=1)
+    assert check_boundary_normals(p, nrm, sq).status == "PASS"
+    nrm[3] = [0.0, 1.0]
+    r = check_boundary_normals(p, nrm, sq)
+    assert r.status == "FAIL" and "same answer on both sides" in r.message
+    z = np.zeros_like(x)
+    assert check_boundary_normals(x, z, disk).status == "FAIL"
+    assert "zero normals accepted" in check_boundary_normals(x, z, disk, allow_zero=True).message
+    nan = x.copy()
+    nan[0, 0] = np.nan
+    assert check_boundary_normals(x, nan, disk).status != "PASS"

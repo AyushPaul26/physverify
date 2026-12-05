@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+From testing six SciML and PDE repositories with 0.10.0 (2026-12-04).
+
+- **Residual audit** (`physverify.residual.check_residual` and `residual_audit`): a PDE, boundary or initial condition evaluated at a known exact solution must vanish to round-off, relative to the size of the equation's terms. Backend-neutral (NumPy arrays or PyTorch, JAX, TensorFlow tensors), float32 recognised, and an optional `control` residual at a wrong solution that must not vanish. Done by hand in the round for five PINA problems and twelve deepxde examples.
+- **Docs:** `docs/pitfalls.md` explains importing one module of a package whose `__init__` pulls in everything, and the set-up a skipped `__init__` may have done (tensorly's backend in neuraloperator).
+- **Per-part claims in `check_additive`.** `claimed_parts=(3, 2)` checks a claim made about each part of an IMEX pair, such as "third order for the explicit terms", and reports each part's order and linear order. The SIL3 scheme in jax-cfd and NeuralGCM's dinosaur is documented as third order for the explicit terms; its explicit part has order 2 and linear order 3, so a test on y' = lambda y alone shows 3.
+- **`butcher.from_low_storage(A, B)`** turns 2N-storage (Williamson) coefficients into a Butcher table (A, b, c), so `check_tableau` can be used on codes that store only the low-storage form. Tested on Williamson's third-order and Carpenter and Kennedy's five-stage fourth-order methods.
+- **`operators.check_boundary_normals(points, normals, inside)`**: normals have unit length and point out of the domain (x + eps n outside, x - eps n inside). Neumann and flux conditions use these normals directly.
+- **`check_order` hints.** When the error grows as the step shrinks, the message gives the rate h^-q over the rising resolutions and what it usually means (round-off amplified by the step, or a fixed defect near h^-1). When a method claimed to be of order 3 or more shows order near 1, the message says this comes from a code bug or from the test setup, and names the setup causes to rule out: a grid that does not match the code's convention (endpoint included, x_j = j L / n), a first-order boundary or initial value.
+- **Sandbox.** The runner puts the repository (and `src/`, for a src layout) on the import path after `/deps`, also with `--read-only-repo`; set `PHYSVERIFY_NO_REPO_PATH=1` to leave it off. `deps` suggests `--source` when pip finds no wheel.
+
 ## 0.10.0 (2026-11-30)
 
 New checks for 2D and 3D heat solvers, long-run energy drift, comparison with units and Monte Carlo orders; new ways to run (a declarative spec in `pyproject.toml`, compiled solvers through the command line, `physverify mutate`); `scan` ready for CI. Many checks that could report PASS or EXACT when they should not were fixed, after an outside review and two pre-release audit rounds; the entries below say which cases were in released versions. `physverify mcp` and six opt-in `scan --run` probes are deprecated and will be removed in 0.11.0.
