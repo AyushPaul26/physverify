@@ -122,7 +122,8 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
 
         u(x, t) = (f(x - c t) + f(x + c t)) / 2 + (1 / (2 c)) integral_{x - c t}^{x + c t} g(s) ds.
 
-    The velocity integral is evaluated with Gauss-Legendre quadrature (exact for smooth g).
+    The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature, which is
+    exact for polynomials ``g`` up to degree ``2 * nodes - 1`` and approximate for other smooth ``g``.
     Source: Strauss, Partial Differential Equations, ch. 2.
     """
     if not (math.isfinite(c) and c > 0):
@@ -133,13 +134,14 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
     scalar = np.ndim(x) == 0 and np.ndim(t) == 0
     xm = x_arr - c * t_arr
     xp = x_arr + c * t_arr
-    u = 0.5 * (np.asarray(f(xm), dtype=float) + np.asarray(f(xp), dtype=float))
+    fxm = np.broadcast_to(np.asarray(f(xm), dtype=float), x_arr.shape)
+    fxp = np.broadcast_to(np.asarray(f(xp), dtype=float), x_arr.shape)
+    u = 0.5 * (fxm + fxp)
     if g is not None:
         xi, w = np.polynomial.legendre.leggauss(nodes)
-        mid = 0.5 * (xm + xp)
-        half = 0.5 * (xp - xm)
-        s = mid[..., None] + half[..., None] * xi
-        gs = np.asarray(g(s), dtype=float)
+        half = c * t_arr
+        s = x_arr[..., None] + half[..., None] * xi
+        gs = np.broadcast_to(np.asarray(g(s), dtype=float), s.shape)
         integral = half * np.tensordot(gs, w, axes=([-1], [0]))
         u = u + integral / (2.0 * c)
     if scalar:

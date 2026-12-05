@@ -419,3 +419,29 @@ def test_wave_dalembert_matches_standing_mode_and_validates_inputs():
     with pytest.raises(ValueError):
         R.wave_dalembert(0.5, 0.1, f=lambda s: s, c=-1.0)
 
+
+def test_wave_dalembert_scalar_callbacks_large_x_and_quadrature_degree():
+    # Scalar-returning callbacks must broadcast to the input shape for both scalar and array inputs
+    u_scalar = R.wave_dalembert(0.0, 0.35, f=lambda s: 0.0, g=lambda s: 1.0, c=1.4)
+    assert u_scalar == pytest.approx(0.35, rel=1e-14, abs=1e-14)
+
+    xs = np.array([-1.0, 0.0, 2.5])
+    u_arr = R.wave_dalembert(xs, 0.4, f=lambda s: 2.0, g=lambda s: 1.0, c=1.5)
+    assert u_arr.shape == xs.shape
+    np.testing.assert_allclose(u_arr, np.full_like(xs, 2.4), rtol=1e-14, atol=1e-14)
+
+    u_no_g = R.wave_dalembert(xs, 0.4, f=lambda s: 3.0, c=1.5)
+    assert u_no_g.shape == xs.shape
+    np.testing.assert_allclose(u_no_g, np.full_like(xs, 3.0), rtol=1e-14, atol=1e-14)
+
+    # Large |x| where x +/- c*t rounds back to x must not lose half-width c*t in the quadrature interval
+    u_large_x = R.wave_dalembert(float(2**54), 0.25, f=lambda s: 0.0, g=lambda s: 1.0, c=1.0)
+    assert u_large_x == pytest.approx(0.25, rel=1e-14, abs=1e-14)
+
+    # nodes=1 Gauss-Legendre rule integrates only up to degree 2*1 - 1 = 1 exactly, not degree 2
+    u_nodes1 = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=1)
+    assert u_nodes1 == pytest.approx(0.0, abs=1e-15)
+    u_nodes2 = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=2)
+    assert u_nodes2 == pytest.approx(1.0 / 3.0, rel=1e-14, abs=1e-14)
+
+
