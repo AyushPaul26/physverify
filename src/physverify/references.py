@@ -86,10 +86,8 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     when 0 < theta dt < 2.
     See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
 
-    A negative t raises ValueError. The moments are computed with the binary
-    exponents of x0, sigma, theta and t kept apart, so intermediate steps do not
-    overflow or underflow. That care at extreme inputs is more than a reference
-    needs; see "Adding an exact reference" in CONTRIBUTING.md.
+    A negative t raises ValueError. Intermediate steps do not overflow or underflow:
+    the binary exponents of x0, sigma, theta and t are kept apart until the last step.
     """
     t = np.asarray(t, dtype=float)
     if np.any(t < 0):  # the formula would give a negative variance
