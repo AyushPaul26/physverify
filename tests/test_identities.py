@@ -216,6 +216,24 @@ def test_check_derivative_roundoff_is_inconclusive():
     assert "wrong derivative" not in res.message
 
 
+def test_check_derivative_vector_roundoff_floor_is_per_component():
+    # Large constant in component 0 must not hide a plainly wrong derivative in component 1.
+    f = lambda x: np.array([1e12, x])  # noqa: E731
+    df = lambda x: np.array([0.0, 2.0])  # noqa: E731
+    res = check_derivative(f, df, [0.0])
+    assert res.status == FAIL
+    assert "wrong derivative" in res.message
+
+
+def test_check_derivative_float32_roundoff_is_inconclusive():
+    # In float32, 1 + h**2 rounds to 1 at the default order=2 step, so the exact
+    # second derivative 2 cannot be resolved and must report INCONCLUSIVE, not FAIL.
+    res = check_derivative(lambda x: np.float32(1.0 + x * x), lambda x: 2.0, [0.0], order=2)
+    assert res.status == INCONCLUSIVE
+    assert "roundoff" in res.message
+    assert "wrong derivative" not in res.message
+
+
 
 def test_margules_activity_derivative():
     # binary symmetric Margules, GE/RT = A x1 x2: ln g1 = A x2^2. d g1/d n1 at n = 1 is -2 A x2^2 g1 (exact)

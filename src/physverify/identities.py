@@ -136,19 +136,48 @@ def fd_derivative(f: Callable, x, *, h: float | None = None, order: int = 1):
     return (4 * d(step / 2) - d(step)) / 3
 
 
-def _fd_roundoff_floor(f: Callable, x_val: float, step: float, order: int) -> float:
-    """Estimated floating-point roundoff floor of `fd_derivative(f, x_val, h=step, order=order)`."""
+def _sample_eps(samples: list[np.ndarray]) -> float:
+    """Machine epsilon from the coarsest floating dtype in `samples` (float64 otherwise)."""
+    eps_vals: list[float] = []
+    for arr in samples:
+        if np.issubdtype(arr.dtype, np.floating):
+            eps_vals.append(float(np.finfo(arr.dtype).eps))
+        elif np.issubdtype(arr.dtype, np.complexfloating):
+            eps_vals.append(float(np.finfo(arr.real.dtype).eps))
+    return max(eps_vals) if eps_vals else float(np.finfo(float).eps)
+
+
+def _fd_roundoff_floor(f: Callable, x_val: float, step: float, order: int) -> np.ndarray:
+    """Elementwise estimated floating-point roundoff floor of `fd_derivative(f, x_val, h=step, order=order)`."""
     s = step / 2.0
     samples = [as_numbers(f(x_val + s)), as_numbers(f(x_val - s))]
     if order == 2:
         samples.append(as_numbers(f(x_val)))
-    max_abs = max((float(np.max(np.abs(arr))) for arr in samples if arr.size > 0), default=0.0)
-    if not np.isfinite(max_abs):
-        return float(np.inf)
-    eps = float(np.finfo(float).eps)
-    if order == 2:
-        return 4.0 * eps * max_abs / (s * s)
-    return 2.0 * eps * max_abs / s
+    eps = _sample_eps(samples)
+    abs_samples = [np.abs(arr).astype(float) for arr in samples]
+    scale = np.maximum.reduce(np.broadcast_arrays(*abs_samples))
+    factor = 4.0 * eps / (s * s) if order == 2 else 2.0 * eps / s
+    return np.asarray(factor * scale, dtype=float)
+
+
+def _is_roundoff_dominated(
+    got, ref0, roundoff_floor: np.ndarray, *, rtol: float, atol: float
+) -> tuple[bool, float]:
+    """True when every component violating tolerance at `ref0` sits within its own roundoff floor."""
+    g, r, floor = np.broadcast_arrays(as_numbers(got), as_numbers(ref0), np.asarray(roundoff_floor, dtype=float))
+    err = np.abs(g - r)
+    tol = atol + rtol * np.abs(r)
+    failing_mask = (~np.isfinite(err)) | (err > tol)
+    if not np.any(failing_mask):
+        return False, 0.0
+    failing_err = err[failing_mask]
+    failing_floor = floor[failing_mask]
+    resolved = np.isfinite(failing_floor) & (failing_err > 10.0 * failing_floor)
+    if np.any(resolved):
+        return False, float(np.max(failing_floor))
+    finite_floors = failing_floor[np.isfinite(failing_floor)]
+    summary_floor = float(np.max(finite_floors)) if finite_floors.size else float(np.inf)
+    return True, summary_floor
 
 
 def _diagnose_derivative_mismatch(
@@ -200,12 +229,15 @@ def _diagnose_derivative_mismatch(
         )
     if min_err > 0 and max_err <= 1.25 * min_err:
         roundoff_floor = _fd_roundoff_floor(f, x_val, h0, order)
-        if not np.isfinite(roundoff_floor) or max_err <= 10.0 * roundoff_floor:
+        dominated, floor_summary = _is_roundoff_dominated(
+            got, ref0, roundoff_floor, rtol=rtol, atol=atol
+        )
+        if dominated:
             return (
                 INCONCLUSIVE,
                 f"step-size check at h = [{step_str}] gave |difference| = [{err_str}], "
                 "but the stencil is dominated by floating-point roundoff (estimated floor "
-                f"~{roundoff_floor:.2g}); try a larger h to resolve f",
+                f"~{floor_summary:.2g}); try a larger h to resolve f",
             )
         return (
             FAIL,
