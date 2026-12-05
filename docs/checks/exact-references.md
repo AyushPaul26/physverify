@@ -51,6 +51,8 @@ Fourier coordinate with `theta = kappa (2 pi n/L)^2`. The L2-orthonormal basis i
 `sqrt(2/L) sin(2 pi n x/L)` for positive frequencies. Each coordinate has Brownian
 amplitude `sigma`. For `kappa > 0`, the positive modes have invariant variance
 `sigma^2 / (2 theta)`, while the mean mode has mean `a0` and variance `sigma^2 t`.
+A positive `theta` outside the normal double range (above 1.8e308 or below 2.2e-308) raises
+`ValueError`, even where the moments themselves would be representable.
 
 On a grid of spacing `dx`, unpropagated white-noise kicks are independent real
 normals scaled by `sigma sqrt(dt/dx)`. Exact OU stepping also filters each mode by its

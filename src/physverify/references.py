@@ -174,7 +174,9 @@ def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0
     amplitude sigma: 1/sqrt(L) at n = 0 and sqrt(2/L) times cos or sin(2 pi n x/L)
     at n >= 1. Its decay rate is theta = kappa (2 pi n/L)^2, and its invariant
     variance is sigma^2 / (2 theta) for theta > 0. The mean mode has mean a0
-    and variance sigma^2 t.
+    and variance sigma^2 t. A positive theta outside the normal double range
+    (above 1.8e308 or below 2.2e-308) raises ValueError, even where the moments
+    themselves would be representable.
 
     On a uniform grid the unpropagated Brownian kick scales as sigma sqrt(dt/dx).
     On an even grid the Nyquist mode is real only, with basis (-1)^j / sqrt(L).
