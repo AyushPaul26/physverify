@@ -434,6 +434,13 @@ def test_ou_keeps_rounding_error_of_theta_t():
     assert math.isclose(float(var), 2.0375295603630125512e296, rel_tol=1e-15)
 
 
+def test_ou_growing_mean_rounds_to_largest_double():
+    """The exact mean 1.7976931348623156712e308 (100-digit arithmetic) is 0.2 ulp below the largest
+    double; m exp(r) rounded twice and came out as inf."""
+    mean = R.ornstein_uhlenbeck_law(8.927079914993344e307, -1.0, 0.0, 0.7)[0]
+    assert float(mean) == np.finfo(float).max
+
+
 @pytest.mark.parametrize("n,L,kappa", [(1, np.int64(2), 0.25), (np.int64(1), 2.0, np.float32(0.25)), (2, 4, np.int64(1) / 4)])
 def test_periodic_heat_mode_numpy_scalars(n, L, kappa):
     """NumPy scalars give the same moments as floats: decay rate pi^2 / 4, mean 3 exp(-pi^2 / 8)."""

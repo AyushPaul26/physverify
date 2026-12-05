@@ -87,7 +87,8 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
 
     Both moments are formed from x = theta t with the binary exponents of x0, sigma,
     theta and t kept apart until the last step, so neither overflows nor underflows
-    unless its exact value does.
+    partway. Each is within about 2 ulp of the exact value; one within an ulp of the
+    largest double can still round to inf.
     """
     t = np.asarray(t, dtype=float)
     ms, es = math.frexp(sigma)
@@ -147,7 +148,7 @@ def _ldexp_exp(m, e, z, z_lo=0.0):
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         k = np.clip(np.nan_to_num(np.round(z / _LN2_HI)), -4400, 4400)
         r = ((z - k * _LN2_HI) - k * _LN2_LO) + np.where(np.isfinite(z), z_lo, 0.0)
-        scaled = np.ldexp(m * np.exp(r), (e + k).astype(np.intc))
+        scaled = np.ldexp(m + m * np.expm1(r), (e + k).astype(np.intc))  # one rounding of m exp(r), not two
     return np.where(m == 0, 0.0, scaled)
 
 
