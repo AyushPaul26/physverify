@@ -86,10 +86,10 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     when 0 < theta dt < 2.
     See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
 
-    Both moments are formed from x = theta t with the binary exponents of x0, sigma,
-    theta and t kept apart until the last step, so neither overflows nor underflows
-    partway. Each is within about 2 ulp of the exact value; one within an ulp of the
-    largest double can still round to inf.
+    A negative t raises ValueError. The moments are computed with the binary
+    exponents of x0, sigma, theta and t kept apart, so intermediate steps do not
+    overflow or underflow. That care at extreme inputs is more than a reference
+    needs; see "Adding an exact reference" in CONTRIBUTING.md.
     """
     t = np.asarray(t, dtype=float)
     if np.any(t < 0):  # the formula would give a negative variance
