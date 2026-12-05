@@ -104,3 +104,12 @@ Each of these made a correct code look wrong until the spec was fixed:
 - With an even pixel count the optical axis of a discrete Fourier transform lies between pixels; the brightest pixel is not the centre.
 - Libraries that use JAX may compute in float32 internally even with 64-bit mode switched on; set tolerances for float32.
 - Angles in degrees, cell-centred against node-centred grids, and absolute against signed deviations: read the docstring before writing the reference.
+
+## Library settings that change observed orders
+
+Real solver libraries carry defaults that trade accuracy or interface convenience for stability, and can mask or mimic convergence failures unless configured explicitly:
+
+- **FiPy 4 default linear-solver criterion.** Starting in FiPy 4, the linear solver's default convergence criterion scales relative to the right-hand side (`1e-5` relative tolerance), so steps whose relative change falls below `1e-5` can stop early and leave the solution frozen ([usnistgov/fipy#1165](https://github.com/usnistgov/fipy/issues/1165)). Pass `criterion="legacy"` or a tighter tolerance to the solver ([FiPy Usage](https://www.ctcms.nist.gov/fipy/documentation/USAGE.html)).
+- **FiPy explicit convection without a transient term.** A pure steady explicit convection equation has no diagonal time-derivative contribution for time-marching or stabilization; pair `ConvectionTerm` with a `TransientTerm` in transient advection equations ([FiPy Usage](https://www.ctcms.nist.gov/fipy/documentation/USAGE.html)).
+- **scikit-fem clamped plates with $C^1$ (`ElementTriArgyris`) elements.** On Argyris triangles ([scikit-fem API](https://scikit-fem.readthedocs.io/en/latest/api.html)), nodal DOFs include second derivatives as well as values and first derivatives. Clamping only $u$ and $\nabla u$ on boundary edges leaves the mixed/tangential second-derivative DOFs (`u_xy`, `u_tt`) unconstrained and degrades the observed convergence order; constrain those edge/vertex DOFs to zero as well.
+- **QuTiP `fsesolve` solver options.** Keyword `options` passed to `fsesolve` configure output handling rather than the ODE integrator tolerances; wrap the Hamiltonian in `qutip.FloquetBasis(H, T, args, options=...)` when tightening numerical integration tolerances ([QuTiP Floquet Formalism](https://qutip.readthedocs.io/en/latest/guide/dynamics/dynamics-floquet.html)).
