@@ -434,6 +434,20 @@ def test_ou_keeps_rounding_error_of_theta_t():
     assert math.isclose(float(var), 2.0375295603630125512e296, rel_tol=1e-15)
 
 
+@pytest.mark.parametrize("n,L,kappa", [(1, np.int64(2), 0.25), (np.int64(1), 2.0, np.float32(0.25)), (2, 4, np.int64(1) / 4)])
+def test_periodic_heat_mode_numpy_scalars(n, L, kappa):
+    """NumPy scalars give the same moments as floats: decay rate pi^2 / 4, mean 3 exp(-pi^2 / 8)."""
+    theta = math.pi**2 / 4
+    mean, var = R.periodic_heat_mode_law(n, L, kappa, 1.0, 0.5, a0=3.0)
+    assert math.isclose(float(mean), 3 * math.exp(-theta * 0.5), rel_tol=1e-14)
+    assert math.isclose(float(var), -math.expm1(-2 * theta * 0.5) / (2 * theta), rel_tol=1e-14)
+
+
+def test_periodic_heat_mode_numpy_integer_kappa():
+    mean = R.periodic_heat_mode_law(1, 2.0, np.int64(3), 0.0, 0.5, a0=3.0)[0]
+    assert math.isclose(float(mean), 3 * math.exp(-3 * math.pi**2 * 0.5), rel_tol=1e-14)
+
+
 def test_periodic_heat_mode_zero_kappa_with_huge_n():
     """kappa = 0 gives decay rate 0 exactly, not 0 * inf = nan."""
     mean, var = R.periodic_heat_mode_law(10**308, 1e308, 0.0, 2.0, 0.5, a0=1.5)

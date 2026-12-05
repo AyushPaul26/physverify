@@ -183,7 +183,8 @@ def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0
     else:
         # kappa (2 pi n / L)^2 exactly, rounded once: 2 pi n or k^2 can overflow while the decay rate
         # is finite (kappa subnormal), and an int n above 1.8e308 cannot become a float
-        exact = Fraction(kappa) * (Fraction(2 * math.pi) * Fraction(int(n)) / Fraction(L)) ** 2
+        # float() first: Fraction of a NumPy integer gave ZeroDivisionError or OverflowError
+        exact = Fraction(float(kappa)) * (Fraction(2 * math.pi) * Fraction(int(n)) / Fraction(float(L))) ** 2
         try:
             theta = float(exact)
         except OverflowError:
