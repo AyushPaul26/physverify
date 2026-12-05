@@ -91,6 +91,8 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     largest double can still round to inf.
     """
     t = np.asarray(t, dtype=float)
+    if np.any(t < 0):  # the formula would give a negative variance
+        raise ValueError("t must be non-negative")
     ms, es = math.frexp(sigma)
     s2, e2 = ms * ms, 2 * es  # sigma^2 = s2 * 2**e2, never formed
     mt, et = np.frexp(t)

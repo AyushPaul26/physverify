@@ -445,6 +445,14 @@ def test_ou_infinite_time_and_zero_theta_overflow_without_warnings():
     np.testing.assert_allclose(var, [-math.expm1(-1.0), 1.0], rtol=1e-15)
 
 
+@pytest.mark.parametrize("t", [-1.0, [0.5, -1e-300]])
+def test_ou_and_heat_mode_reject_negative_time(t):
+    with pytest.raises(ValueError, match="non-negative"):
+        R.ornstein_uhlenbeck_law(1.0, 0.5, 1.0, t)
+    with pytest.raises(ValueError, match="non-negative"):
+        R.periodic_heat_mode_law(1, 1.0, 1.0, 1.0, t)
+
+
 def test_ou_growing_mean_rounds_to_largest_double():
     """The exact mean 1.7976931348623156712e308 (100-digit arithmetic) is 0.2 ulp below the largest
     double; m exp(r) rounded twice and came out as inf."""
