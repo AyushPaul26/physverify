@@ -418,6 +418,22 @@ def test_periodic_heat_mode_huge_n_and_L(n, L, kappa):
     assert math.isclose(float(mean), math.exp(-4 * math.pi**2 * 0.01), rel_tol=1e-13) and float(var) == 0
 
 
+def test_periodic_heat_mode_subnormal_kappa_with_huge_wave_number():
+    """k^2 overflows but kappa = 5e-324 brings the decay rate back to 1.95e294 (80-digit reference)."""
+    mean, var = R.periodic_heat_mode_law(10**308, 1.0, 5e-324, 0.0, 1e-294, a0=1.0)
+    assert math.isclose(float(mean), 0.14220394931347984654, rel_tol=1e-14) and float(var) == 0
+
+
+def test_ou_keeps_rounding_error_of_theta_t():
+    """At theta t = -710.2 the rounding of theta t moved exp by 1e-13: the mean overflowed and the
+    variance was off by 1e-13. References from 60-digit arithmetic."""
+    theta, t = -1.7667593012069047, 401.9694274522728
+    mean = R.ornstein_uhlenbeck_law(0.6699770246628436, theta, 0.0, t)[0]
+    assert float(mean) == 1.7976931348622409e308
+    var = R.ornstein_uhlenbeck_law(1.0, theta, 1e-160, t)[1]
+    assert math.isclose(float(var), 2.0375295603630125512e296, rel_tol=1e-15)
+
+
 def test_periodic_heat_mode_zero_kappa_with_huge_n():
     """kappa = 0 gives decay rate 0 exactly, not 0 * inf = nan."""
     mean, var = R.periodic_heat_mode_law(10**308, 1e308, 0.0, 2.0, 0.5, a0=1.5)

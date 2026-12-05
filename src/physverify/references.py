@@ -98,8 +98,9 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
         return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
     with np.errstate(over="ignore", under="ignore"):
         x = theta * t  # may round to 0 or +-inf; each branch below takes those limits
+    xe = _product_error(theta, t, x)  # theta t = x + xe: at |x| ~ 700 the rounding of x moves exp(x) by 1e-13
     mx, ex = np.frexp(np.asarray(x0, dtype=float))
-    mean = _ldexp_exp(mx, ex, -x)
+    mean = _ldexp_exp(mx, ex, -x, -xe)
     if sigma == 0:
         return mean, np.zeros_like(t)
     mq, eq = math.frexp(theta)
@@ -110,7 +111,7 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
         # x > 1: sigma^2 (1 - exp(-2x)) / (2 theta)
         decay = np.ldexp(s2 * (-0.5 * np.expm1(-2 * x)) / mq, np.intc(e2 - eq))
         # x < -1 (theta < 0): sigma^2 exp(-2x) (1 - exp(2x)) / (2 |theta|)
-        growth = _ldexp_exp(s2 * (-0.5 * np.expm1(2 * x)) / abs(mq), e2 - eq, -2 * x)
+        growth = _ldexp_exp(s2 * (-0.5 * np.expm1(2 * x)) / abs(mq), e2 - eq, -2 * x, -2 * xe)
     return mean, np.where(np.abs(x) <= 1, near, np.where(x > 0, decay, growth))
 
 
@@ -118,14 +119,34 @@ _LN2_HI = 6.93147180369123816490e-01  # fdlibm split of log 2: k * _LN2_HI is ex
 _LN2_LO = 1.90821492927058770002e-10
 
 
-def _ldexp_exp(m, e, z):
-    """m * 2**e * exp(z) for m, e from frexp, with exp(z) reduced into the binary exponent.
+def _product_error(a: float, b, p):
+    """a b - p for p = fl(a b), exact unless a b is subnormal (Dekker's product on the mantissas).
+
+    The mantissas lie in [0.5, 1), so the split cannot overflow. Zero where p is 0 or not finite.
+    """
+    ma, ea = math.frexp(a)
+    mb, eb = np.frexp(b)
+    hi = ma * mb
+    c = 134217729.0 * ma  # 2**27 + 1
+    ah = c - (c - ma)
+    cb = 134217729.0 * mb
+    bh = cb - (cb - mb)
+    lo = ((ah * bh - hi) + ah * (mb - bh) + (ma - ah) * bh) + (ma - ah) * (mb - bh)
+    with np.errstate(over="ignore", under="ignore"):
+        err = np.ldexp(lo, (eb + ea).astype(np.intc))
+    return np.where(np.isfinite(p) & (p != 0), err, 0.0)
+
+
+def _ldexp_exp(m, e, z, z_lo=0.0):
+    """m * 2**e * exp(z + z_lo) for m, e from frexp, with exp reduced into the binary exponent.
+
+    z_lo is a small correction to z (the rounding error of a product), added after the reduction.
 
     The clip at |k| = 4400 only acts where the exact result over- or underflows anyway.
     """
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         k = np.clip(np.nan_to_num(np.round(z / _LN2_HI)), -4400, 4400)
-        r = (z - k * _LN2_HI) - k * _LN2_LO
+        r = ((z - k * _LN2_HI) - k * _LN2_LO) + np.where(np.isfinite(z), z_lo, 0.0)
         scaled = np.ldexp(m * np.exp(r), (e + k).astype(np.intc))
     return np.where(m == 0, 0.0, scaled)
 
@@ -160,11 +181,13 @@ def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0
     if n == 0 or kappa == 0:
         theta = 0.0  # exact, so a huge n / L cannot turn 0 * inf into nan
     else:
-        try:  # n / L exactly: a float n * 2 pi overflows, and an int n above 1.8e308 cannot become a float
-            k = 2 * math.pi * float(Fraction(int(n)) / Fraction(L))
+        # kappa (2 pi n / L)^2 exactly, rounded once: 2 pi n or k^2 can overflow while the decay rate
+        # is finite (kappa subnormal), and an int n above 1.8e308 cannot become a float
+        exact = Fraction(kappa) * (Fraction(2 * math.pi) * Fraction(int(n)) / Fraction(L)) ** 2
+        try:
+            theta = float(exact)
         except OverflowError:
-            k = math.inf
-        theta = kappa * k * k
+            theta = math.inf
     if not math.isfinite(theta):
         raise ValueError("the decay rate kappa (2 pi n / L)^2 overflows")
     return ornstein_uhlenbeck_law(a0, theta, sigma, t)
