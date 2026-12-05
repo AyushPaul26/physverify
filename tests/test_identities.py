@@ -187,6 +187,36 @@ def test_check_derivative_step_diagnosis():
     assert res_amb.status == INCONCLUSIVE and "cannot tell" in res_amb.message
 
 
+def test_check_derivative_diagnoses_all_failing_points():
+    # Point x=0 has a larger initial error caused by the kink at 0.04 (clears at smaller h),
+    # while x=1 has a genuine wrong derivative (supplied 103 vs exact 102). Must return FAIL.
+    f = lambda x: x**2 + 100.0 * max(0.0, x - 0.04)  # noqa: E731
+    supplied = {0.0: 0.0, 1.0: 103.0}
+    res = check_derivative(f, lambda x: supplied[x], [0.0, 1.0], h=0.1)
+    assert res.status == FAIL
+    assert "x = 1.0" in res.message
+    assert "wrong derivative" in res.message
+
+
+def test_check_derivative_zero_step_uses_default():
+    # Passing h=0 falls back to the default step rather than dividing by zero.
+    assert fd_derivative(lambda x: x, 0.0, h=0) == pytest.approx(1.0)
+    res = check_derivative(lambda x: x, lambda x: 1.0, [0.0], h=0)
+    assert res.status == PASS
+    bad = check_derivative(lambda x: x, lambda x: 2.0, [0.0], h=0)
+    assert bad.status == FAIL and "wrong derivative" in bad.message
+
+
+def test_check_derivative_roundoff_is_inconclusive():
+    # f(x) = 1e12 + x**2 has exact second derivative 2, but at default h for order=2
+    # float64 rounds 1e12 + h**2 to 1e12 so the stencil cannot resolve f.
+    res = check_derivative(lambda x: 1e12 + x**2, lambda x: 2.0, [0.0], order=2)
+    assert res.status == INCONCLUSIVE
+    assert "roundoff" in res.message
+    assert "wrong derivative" not in res.message
+
+
+
 def test_margules_activity_derivative():
     # binary symmetric Margules, GE/RT = A x1 x2: ln g1 = A x2^2. d g1/d n1 at n = 1 is -2 A x2^2 g1 (exact)
     A = 1.0

@@ -126,7 +126,7 @@ def fd_derivative(f: Callable, x, *, h: float | None = None, order: int = 1):
     combines h and h/2 to cancel the leading error term.
     """
     x = float(x)
-    step = float(h) if h is not None else _default_fd_step(x, order)
+    step = float(h) if h else _default_fd_step(x, order)
     if order == 1:
         d = lambda s: (np.asarray(f(x + s)) - np.asarray(f(x - s))) / (2 * s)  # noqa: E731
     elif order == 2:
@@ -136,22 +136,37 @@ def fd_derivative(f: Callable, x, *, h: float | None = None, order: int = 1):
     return (4 * d(step / 2) - d(step)) / 3
 
 
+def _fd_roundoff_floor(f: Callable, x_val: float, step: float, order: int) -> float:
+    """Estimated floating-point roundoff floor of `fd_derivative(f, x_val, h=step, order=order)`."""
+    s = step / 2.0
+    samples = [as_numbers(f(x_val + s)), as_numbers(f(x_val - s))]
+    if order == 2:
+        samples.append(as_numbers(f(x_val)))
+    max_abs = max((float(np.max(np.abs(arr))) for arr in samples if arr.size > 0), default=0.0)
+    if not np.isfinite(max_abs):
+        return float(np.inf)
+    eps = float(np.finfo(float).eps)
+    if order == 2:
+        return 4.0 * eps * max_abs / (s * s)
+    return 2.0 * eps * max_abs / s
+
+
 def _diagnose_derivative_mismatch(
     f: Callable, x, got, ref0, *, order: int, h: float | None, rtol: float, atol: float
 ) -> tuple[str, str]:
     """Repeat the finite-difference comparison at smaller steps to tell a wrong derivative from
-    finite-difference limits (noise or a non-smooth function near `x`).
+    finite-difference limits (noise, roundoff, or a non-smooth function near `x`).
 
     Returns `(status, detail)` where `status` is FAIL for a steady disagreement (or non-finite
-    analytic derivative) and INCONCLUSIVE when the difference varies strongly with step size or
-    cannot be classified cleanly.
+    analytic derivative) and INCONCLUSIVE when the difference varies strongly with step size, is
+    dominated by floating-point roundoff, or cannot be classified cleanly.
     """
     got_arr = as_numbers(got)
     if not np.all(np.isfinite(got_arr)):
         return FAIL, "analytic derivative is non-finite"
 
     x_val = float(x)
-    h0 = float(h) if h is not None else _default_fd_step(x_val, order)
+    h0 = float(h) if h else _default_fd_step(x_val, order)
     steps = (h0, h0 / 2, h0 / 4, h0 / 8)
     refs = [ref0] + [fd_derivative(f, x_val, h=s, order=order) for s in steps[1:]]
     probes = [_worst(got, r, rtol, atol) for r in refs]
@@ -184,6 +199,14 @@ def _diagnose_derivative_mismatch(
             "difference (noisy or non-smooth function) rather than a wrong derivative",
         )
     if min_err > 0 and max_err <= 1.25 * min_err:
+        roundoff_floor = _fd_roundoff_floor(f, x_val, h0, order)
+        if not np.isfinite(roundoff_floor) or max_err <= 10.0 * roundoff_floor:
+            return (
+                INCONCLUSIVE,
+                f"step-size check at h = [{step_str}] gave |difference| = [{err_str}], "
+                "but the stencil is dominated by floating-point roundoff (estimated floor "
+                f"~{roundoff_floor:.2g}); try a larger h to resolve f",
+            )
         return (
             FAIL,
             f"step-size check at h = [{step_str}] gave |difference| = [{err_str}] "
@@ -205,22 +228,46 @@ def check_derivative(f: Callable, df: Callable, points: Iterable, *, order: int 
     activity coefficients themselves showed agreement to 1e-10, so the claim was wrong. The default
     tolerance allows for the finite-difference error; tighten it only with a well-scaled `h`.
 
-    When the first comparison fails, the worst point is re-checked at smaller step sizes to tell a
-    wrong derivative (disagreement stays steady as `h` shrinks, FAIL) from a disagreement limited by
-    the finite difference (noisy or non-smooth `f`, where the difference changes or grows with `h`,
-    INCONCLUSIVE). No extra evaluations of `f` run when the initial comparison passes.
+    When the first comparison fails, every failing point is re-checked at smaller step sizes to tell
+    a wrong derivative (disagreement stays steady as `h` shrinks and is resolved above roundoff, FAIL)
+    from a disagreement limited by the finite difference (noisy, roundoff-limited, or non-smooth `f`,
+    INCONCLUSIVE). Returns FAIL if any failing point points to a wrong derivative; only returns
+    INCONCLUSIVE when none do. No extra evaluations of `f` run when the initial comparison passes.
     """
     pts = list(points)
+    what = f"{'first' if order == 1 else 'second'} derivative agrees with finite differences"
     evaluated = [(p, df(p), fd_derivative(f, p, h=h, order=order)) for p in pts]
     cases = [(f"x = {p!r}", got, ref) for p, got, ref in evaluated]
-    result = _verdict(f"{'first' if order == 1 else 'second'} derivative agrees with finite differences", cases, rtol, atol)
+    result = _verdict(what, cases, rtol, atol)
     if result.status != FAIL:
         return result
-    worst_pt = max(evaluated, key=lambda item: _worst(item[1], item[2], rtol, atol)[0])
-    status, note = _diagnose_derivative_mismatch(
-        f, worst_pt[0], worst_pt[1], worst_pt[2], order=order, h=h, rtol=rtol, atol=atol
-    )
-    return Result(status, f"{result.message}; {note}")
+
+    failing = []
+    for p, got, ref in evaluated:
+        worst = _worst(got, ref, rtol, atol)
+        if worst[0] > 0:
+            failing.append((worst, p, got, ref))
+    failing.sort(key=lambda item: item[0][0], reverse=True)
+
+    first_inconclusive: tuple[str, str] | None = None
+    for worst, p, got, ref in failing:
+        status, note = _diagnose_derivative_mismatch(
+            f, p, got, ref, order=order, h=h, rtol=rtol, atol=atol
+        )
+        if status == FAIL:
+            _excess, err, where, g, r = worst
+            at = f" at index {tuple(int(k) for k in where)}" if where else ""
+            detail = (
+                f"{what}: worst failing case x = {p!r}{at}: "
+                f"|difference| = {err:.3g} (rtol {rtol:g}, atol {atol:g}); "
+                f"got {g!r}, expected {r!r}"
+            )
+            return Result(FAIL, f"{detail}; {note}")
+        if first_inconclusive is None:
+            first_inconclusive = (f"x = {p!r}", note)
+
+    note = first_inconclusive[1] if first_inconclusive is not None else ""
+    return Result(INCONCLUSIVE, f"{result.message}; {note}")
 
 
 def check_identity(cases: Iterable, *, rtol: float = 1e-9, atol: float = 0.0, what: str = "identity") -> Result:
