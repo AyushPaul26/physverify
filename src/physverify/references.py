@@ -7,6 +7,7 @@ results/corpus/SUMMARY.md). All are numpy-only and vectorised where that is natu
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 
 import numpy as np
 
@@ -156,8 +157,14 @@ def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0
         raise ValueError("n must be a non-negative integer Fourier index")
     if not (math.isfinite(L) and L > 0 and math.isfinite(kappa) and kappa >= 0):
         raise ValueError("L must be positive and kappa non-negative, both finite")
-    k = 2 * math.pi * n / L
-    theta = kappa * k * k
+    if n == 0 or kappa == 0:
+        theta = 0.0  # exact, so a huge n / L cannot turn 0 * inf into nan
+    else:
+        try:  # n / L exactly: a float n * 2 pi overflows, and an int n above 1.8e308 cannot become a float
+            k = 2 * math.pi * float(Fraction(int(n)) / Fraction(L))
+        except OverflowError:
+            k = math.inf
+        theta = kappa * k * k
     if not math.isfinite(theta):
         raise ValueError("the decay rate kappa (2 pi n / L)^2 overflows")
     return ornstein_uhlenbeck_law(a0, theta, sigma, t)

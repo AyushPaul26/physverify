@@ -411,6 +411,19 @@ def test_periodic_heat_mode_rejects_invalid_fourier_parameters(n, L, kappa):
         R.periodic_heat_mode_law(n, L, kappa, 1, 0.1)
 
 
+@pytest.mark.parametrize("n,L,kappa", [(10**308, 1e308, 1.0), (10**400, 1e300, 1e-200)])
+def test_periodic_heat_mode_huge_n_and_L(n, L, kappa):
+    """Both decay rates are (2 pi)^2, but 2 pi n overflows and 10**400 is too large for a float."""
+    mean, var = R.periodic_heat_mode_law(n, L, kappa, 0.0, 0.01, a0=1.0)
+    assert math.isclose(float(mean), math.exp(-4 * math.pi**2 * 0.01), rel_tol=1e-13) and float(var) == 0
+
+
+def test_periodic_heat_mode_zero_kappa_with_huge_n():
+    """kappa = 0 gives decay rate 0 exactly, not 0 * inf = nan."""
+    mean, var = R.periodic_heat_mode_law(10**308, 1e308, 0.0, 2.0, 0.5, a0=1.5)
+    assert float(mean) == 1.5 and float(var) == 4.0 * 0.5
+
+
 def test_ou_variance_does_not_double_theta():
     """theta t = 1 at the second time, but 2 theta overflows."""
     theta, sigma = 1e308, 1e150
