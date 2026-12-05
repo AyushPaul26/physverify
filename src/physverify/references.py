@@ -96,7 +96,8 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     mt, et = np.frexp(t)
     et = (et + e2).astype(np.intc)  # exponent of sigma^2 t; C int, as ldexp takes on every platform
     if theta == 0:
-        return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
+        with np.errstate(over="ignore", under="ignore"):  # sigma^2 t itself over- or underflows
+            return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
     with np.errstate(over="ignore", under="ignore"):
         x = theta * t  # may round to 0 or +-inf; each branch below takes those limits
     xe = _product_error(theta, t, x)  # theta t = x + xe: at |x| ~ 700 the rounding of x moves exp(x) by 1e-13
@@ -127,13 +128,13 @@ def _product_error(a: float, b, p):
     """
     ma, ea = math.frexp(a)
     mb, eb = np.frexp(b)
-    hi = ma * mb
-    c = 134217729.0 * ma  # 2**27 + 1
-    ah = c - (c - ma)
-    cb = 134217729.0 * mb
-    bh = cb - (cb - mb)
-    lo = ((ah * bh - hi) + ah * (mb - bh) + (ma - ah) * bh) + (ma - ah) * (mb - bh)
-    with np.errstate(over="ignore", under="ignore"):
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):  # b = inf gives nan here, masked below
+        hi = ma * mb
+        c = 134217729.0 * ma  # 2**27 + 1
+        ah = c - (c - ma)
+        cb = 134217729.0 * mb
+        bh = cb - (cb - mb)
+        lo = ((ah * bh - hi) + ah * (mb - bh) + (ma - ah) * bh) + (ma - ah) * (mb - bh)
         err = np.ldexp(lo, (eb + ea).astype(np.intc))
     return np.where(np.isfinite(p) & (p != 0), err, 0.0)
 

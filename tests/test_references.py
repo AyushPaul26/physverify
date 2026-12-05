@@ -434,6 +434,17 @@ def test_ou_keeps_rounding_error_of_theta_t():
     assert math.isclose(float(var), 2.0375295603630125512e296, rel_tol=1e-15)
 
 
+def test_ou_infinite_time_and_zero_theta_overflow_without_warnings():
+    """t = inf gives the stationary moments (0, sigma^2 / (2 theta)); sigma^2 t overflowing at theta = 0
+    gives inf. Neither warns."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, var = R.ornstein_uhlenbeck_law(1.0, 0.5, 1.0, [1.0, np.inf])
+        assert float(R.ornstein_uhlenbeck_law(1.0, 0.0, 1e308, 1.0)[1]) == np.inf
+    np.testing.assert_allclose(mean, [math.exp(-0.5), 0.0], rtol=1e-15)
+    np.testing.assert_allclose(var, [-math.expm1(-1.0), 1.0], rtol=1e-15)
+
+
 def test_ou_growing_mean_rounds_to_largest_double():
     """The exact mean 1.7976931348623156712e308 (100-digit arithmetic) is 0.2 ulp below the largest
     double; m exp(r) rounded twice and came out as inf."""
