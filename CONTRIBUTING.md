@@ -51,3 +51,17 @@ python -m pytest -q
 - The installed package, `src/physverify/`, holds only the checks and imports only NumPy at import time. The benchmark (seeded-bug problems, adapters, detection tables, mutation runs) is in `benchmark/pvbench/` and is not installed.
 - Where things are in `src/physverify/`: `order.py` (observed order and the PASS/FAIL rules), `mms.py` and `studies.py` (manufactured, reference, invariant and patch studies), `butcher.py` (Runge-Kutta, Rosenbrock, IMEX and dense-output order conditions), `heat.py`, `longtime.py`, `operators.py`, `identities.py`, `quantities.py`, `fluxes.py` and `stencils.py` (the other check families), `references.py` (exact references), `stochastic/` (Ising and Ito checks), `loaders.py` (importing other people's code), `report.py`, `cli.py` and `pytest_plugin.py` (running specs), `declarative.py` (specs in `pyproject.toml`), `bridge.py` (compiled solvers), `mutate.py`, `confirm.py` and `smoke.py` (the commands of the same name), and `scan.py` with `stages/` and `probing/` (`physverify scan`).
 - Before adding a new kind of check, open an issue first. New checks should deepen what exists (ODE and PDE time integration, convergence, conservation) rather than widen the scope; see the principles in [ROADMAP.md](ROADMAP.md).
+
+### Adding an exact reference
+
+A function in `physverify.references` is what other people's results are compared with, so a wrong value there would report bugs that are not there. What it needs:
+
+- **The right formula, from a source.** Cite a textbook or paper in the docstring, and check the function against something independent of it: plug it into its own equation (`physverify.residual.check_residual`), compare it with a high-accuracy numerical solve, or check an invariant such as energy, a mean or a symmetry.
+- **Accurate values for physically sensible inputs.** Test ordinary cases and the limits that matter physically, such as t = 0, long times, zero damping or noise, and arrays as well as scalars.
+- **A clear `ValueError` for inputs it cannot handle,** such as a negative time or a parameter out of range, instead of a wrong number.
+
+It does not need to be accurate to the last bit at extreme floating-point inputs (values near 1e308, subnormal numbers). If you find such a case, say so in the docstring or open an issue; a reference that raises an error there is fine.
+
+### How pull requests are reviewed
+
+Every pull request is read and run by the maintainer, and usually by an automated review as well. A finding blocks the merge when it gives a wrong value, or a wrong verdict from a check, for an input someone could realistically use. Findings that need extreme inputs, or that raise an error rather than giving a wrong answer, go into the documentation or a follow-up issue instead. After two review rounds, anything left that is not a wrong result for a realistic input becomes a follow-up issue. You fix your own pull request; the maintainer pushes to it only if you ask or are away for several days.
