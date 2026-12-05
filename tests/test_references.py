@@ -413,3 +413,46 @@ def test_kepler_orbit_validation_and_near_periapsis_high_eccentricity():
     with pytest.raises(ValueError):
         R.kepler_orbit(0.0, a=1.0, e=0.5, gm=0.0)
 
+
+def test_kepler_orbit_tiny_mean_anomaly_near_periapsis_and_empty_array():
+    # Independent 50-digit Decimal bisection solve of E - e * sin(E) = M for extreme e -> 1 and tiny t.
+    import decimal
+
+    a, gm, e, t = 1.0, 1.0, 1.0 - 1e-12, 1e-16
+    with decimal.localcontext() as ctx:
+        ctx.prec = 50
+        d_e = decimal.Decimal.from_float(e)
+        d_M = (decimal.Decimal.from_float(gm) / decimal.Decimal.from_float(a) ** 3).sqrt() * decimal.Decimal.from_float(t)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = x
+            total = x
+            x2 = x * x
+            for k in range(1, 20):
+                term = -term * x2 / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        lo, hi = decimal.Decimal(0), decimal.Decimal("0.1")
+        for _ in range(170):
+            mid = (lo + hi) / 2
+            if mid - d_e * d_sin(mid) < d_M:
+                lo = mid
+            else:
+                hi = mid
+        E_bisect = float((lo + hi) / 2)
+
+    r_bisect = a * ((1.0 - e) + 2.0 * e * math.sin(0.5 * E_bisect) ** 2)
+    vx_bisect = -(math.sqrt(gm * a) / r_bisect) * math.sin(E_bisect)
+    vy_bisect = (math.sqrt(gm * a) / r_bisect) * math.sqrt(1.0 - e * e) * math.cos(E_bisect)
+
+    pos, vel = R.kepler_orbit(t, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    np.testing.assert_allclose(vel[0], vx_bisect, rtol=1e-13)
+    np.testing.assert_allclose(vel[1], vy_bisect, rtol=1e-13)
+
+    for ecc in (0.0, 0.5, 0.9):
+        epos, evel = R.kepler_orbit(np.array([]), a=1.0, e=ecc, gm=1.0)
+        assert epos.shape == (0, 2)
+        assert evel.shape == (0, 2)
+

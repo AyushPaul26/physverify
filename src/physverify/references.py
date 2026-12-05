@@ -208,8 +208,14 @@ def kepler_orbit(t, a: float = 1.0, e: float = 0.0, gm: float = 1.0, t0: float =
 
     scalar = np.ndim(t) == 0
     t_arr = np.asarray(t, dtype=float)
+    if t_arr.size == 0:
+        empty = np.empty((*t_arr.shape, 2), dtype=float)
+        return empty, empty.copy()
+
     n = math.sqrt(gm / a**3)
-    M = (n * (t_arr - t0) + np.pi) % (2.0 * np.pi) - np.pi
+    M_raw = n * (t_arr - t0)
+    # Only wrap when |M| > pi so tiny near-periapsis mean anomalies are not lost to M + pi - pi cancellation.
+    M = np.where(np.abs(M_raw) > np.pi, (M_raw + np.pi) % (2.0 * np.pi) - np.pi, M_raw)
 
     if e == 0.0:
         E = M.copy()
@@ -221,17 +227,23 @@ def kepler_orbit(t, a: float = 1.0, e: float = 0.0, gm: float = 1.0, t0: float =
         else:
             E = M + e * np.sin(M)
         for _ in range(50):
-            f = E - e * np.sin(E) - M
-            df = 1.0 - e * np.cos(E)
+            small = np.abs(E) < 1e-2
+            e_minus_sin = np.where(
+                small,
+                E**3 / 6.0 - E**5 / 120.0 + E**7 / 5040.0 - E**9 / 362880.0,
+                E - np.sin(E),
+            )
+            f = (1.0 - e) * E + e * e_minus_sin - M
+            df = (1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2
             dE = f / df
             E = E - dE
-            if np.max(np.abs(dE)) <= 1e-14:
+            if np.all(np.abs(dE) <= 1e-14 * np.abs(E)):
                 break
 
     cos_e = np.cos(E)
     sin_e = np.sin(E)
     beta = math.sqrt(1.0 - e * e)
-    r = a * (1.0 - e * cos_e)
+    r = a * ((1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2)
     factor = math.sqrt(gm * a) / r
 
     x = a * (cos_e - e)
