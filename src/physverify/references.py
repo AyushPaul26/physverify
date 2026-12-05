@@ -84,23 +84,49 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     when 0 < theta dt < 2.
     See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
 
-    The variance is evaluated through x = theta t, without forming 2 theta or sigma^2,
-    so no intermediate overflows or underflows unless the variance itself does.
+    Both moments are formed from x = theta t with the binary exponents of x0, sigma,
+    theta and t kept apart until the last step, so neither overflows nor underflows
+    unless its exact value does.
     """
     t = np.asarray(t, dtype=float)
+    ms, es = math.frexp(sigma)
+    s2, e2 = ms * ms, 2 * es  # sigma^2 = s2 * 2**e2, never formed
+    mt, et = np.frexp(t)
+    et = (et + e2).astype(np.intc)  # exponent of sigma^2 t; C int, as ldexp takes on every platform
     if theta == 0:
-        return x0 + np.zeros_like(t), sigma * (sigma * t)
-    with np.errstate(over="ignore"):
-        x = theta * t  # may overflow to +-inf; exp and expm1 below take infinities correctly
-    mean = x0 * np.exp(-x)
+        return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
+    with np.errstate(over="ignore", under="ignore"):
+        x = theta * t  # may round to 0 or +-inf; each branch below takes those limits
+    mx, ex = np.frexp(np.asarray(x0, dtype=float))
+    mean = _ldexp_exp(mx, ex, -x)
     if sigma == 0:
         return mean, np.zeros_like(t)
+    mq, eq = math.frexp(theta)
     with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
-        # |x| <= 1: sigma^2 t (1 - exp(-2x)) / (2x), correct even when theta t underflows to 0
-        near = sigma * (sigma * t) * np.where(x == 0, 1.0, -np.expm1(-2 * x) / (2 * x))
-        # |x| > 1: sigma^2 (1 - exp(-2x)) / (2 theta), finite whenever the variance is
-        far = sigma * (sigma / theta) * (-0.5 * np.expm1(-2 * x))
-    return mean, np.where(np.abs(x) <= 1, near, far)
+        # |x| <= 1: sigma^2 t (1 - exp(-2x)) / (2x), with the ratio 1 where theta t is 0
+        psi = np.where(x == 0, 1.0, -np.expm1(-2 * x) / (2 * x))
+        near = np.ldexp(s2 * mt * psi, et)
+        # x > 1: sigma^2 (1 - exp(-2x)) / (2 theta)
+        decay = np.ldexp(s2 * (-0.5 * np.expm1(-2 * x)) / mq, np.intc(e2 - eq))
+        # x < -1 (theta < 0): sigma^2 exp(-2x) (1 - exp(2x)) / (2 |theta|)
+        growth = _ldexp_exp(s2 * (-0.5 * np.expm1(2 * x)) / abs(mq), e2 - eq, -2 * x)
+    return mean, np.where(np.abs(x) <= 1, near, np.where(x > 0, decay, growth))
+
+
+_LN2_HI = 6.93147180369123816490e-01  # fdlibm split of log 2: k * _LN2_HI is exact for |k| < 2**20
+_LN2_LO = 1.90821492927058770002e-10
+
+
+def _ldexp_exp(m, e, z):
+    """m * 2**e * exp(z) for m, e from frexp, with exp(z) reduced into the binary exponent.
+
+    The clip at |k| = 4400 only acts where the exact result over- or underflows anyway.
+    """
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        k = np.clip(np.nan_to_num(np.round(z / _LN2_HI)), -4400, 4400)
+        r = (z - k * _LN2_HI) - k * _LN2_LO
+        scaled = np.ldexp(m * np.exp(r), (e + k).astype(np.intc))
+    return np.where(m == 0, 0.0, scaled)
 
 
 # --- diffusion and transport -------------------------------------------------------------------------

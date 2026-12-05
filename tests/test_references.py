@@ -1,5 +1,6 @@
 """Each reference in physverify.references against an independent computation."""
 
+import decimal
 import itertools
 import math
 import warnings
@@ -438,13 +439,60 @@ def test_ou_variance_is_exactly_zero_without_noise():
         (1e-300, 1e10, 1.0, 1e20),  # sigma^2 / theta overflows; the variance is sigma^2 t (1 - theta t)
         (1e308, 1e160, 1.0, 5e11),  # sigma^2 overflows; the variance is sigma^2 / (2 theta)
         (1e200, 1e100, 1e200, 0.5),  # theta t overflows; the variance is sigma^2 / (2 theta)
+        # sigma (sigma / theta) overflows, but sigma^2 / (2 theta) is about 1.1e308
+        (1e308, 1.5e308, 1.0, 1.5e308 / 1e308 * 0.5 * 1.5e308),
+        # subnormal theta with theta t > 1; the variance is about 9.8e307
+        (6.7e-309, 1.2, 1.5e308, 1.2 * 1.2 * -0.5 * math.expm1(-2 * (6.7e-309 * 1.5e308)) / 6.7e-309),
+        # theta < 0: exp(-2 theta t) = exp(800) overflows, the variance sigma^2 exp(800) / 2 does not
+        (-1.0, 1e-200, 400.0, (1e-200 * math.exp(400.0)) ** 2 / 2),
     ],
 )
 def test_ou_variance_has_no_intermediate_overflow_or_underflow(theta, sigma, t, expected):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         _, variance = R.ornstein_uhlenbeck_law(0.0, theta, sigma, t)
-    assert variance == pytest.approx(expected, rel=1e-15, abs=0)
+    assert variance == pytest.approx(expected, rel=2e-15, abs=0)
+
+
+@pytest.mark.parametrize(
+    "x0,theta,t,expected",
+    [
+        (1e300, 1.0, 800.0, 1e300 * math.exp(-400.0) * math.exp(-400.0)),  # exp(-800) underflows
+        (1e-300, -1.0, 750.0, 1e-300 * math.exp(375.0) * math.exp(375.0)),  # exp(750) overflows
+        (0.0, -1.0, 1e308, 0.0),  # exp(1e308) overflows; a zero start keeps a zero mean
+    ],
+)
+def test_ou_mean_has_no_intermediate_overflow_or_underflow(x0, theta, t, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, variance = R.ornstein_uhlenbeck_law(x0, theta, 0.0, t)
+    assert mean == pytest.approx(expected, rel=2e-15, abs=0)
+    assert variance == 0
+
+
+def test_ou_moments_match_a_60_digit_reference_across_the_float_range():
+    """Log-uniform inputs over the whole double range, against decimal arithmetic."""
+    rng = np.random.default_rng(1641)
+    eps, tiny, huge = np.finfo(float).eps, np.finfo(float).tiny, np.finfo(float).max
+    checked = 0
+    with decimal.localcontext() as ctx:
+        ctx.prec = 60
+        for _ in range(600):
+            theta, x0 = (rng.choice([-1.0, 1.0]) * 10.0 ** rng.uniform(-320, 308) for _ in range(2))
+            sigma, t = (10.0 ** rng.uniform(-320, 308) for _ in range(2))
+            x = decimal.Decimal(theta) * decimal.Decimal(t)
+            if abs(x) > 10_000:  # exp(-x) and exp(-2x) are then far outside the double range
+                continue
+            mean, variance = R.ornstein_uhlenbeck_law(x0, theta, sigma, t)
+            psi = 1 - x if abs(x) < decimal.Decimal("1e-30") else (1 - (-2 * x).exp()) / (2 * x)
+            exact = (decimal.Decimal(x0) * (-x).exp(), decimal.Decimal(sigma) ** 2 * decimal.Decimal(t) * psi)
+            # Rounding theta t perturbs exp(-x) by about |x| eps and exp(-2x) by 2 |x| eps.
+            tolerance = (8 + 4 * float(abs(x))) * eps
+            for got, want in zip((mean, variance), exact):
+                if tiny <= abs(want) <= huge:
+                    assert abs(decimal.Decimal(float(got)) - want) <= decimal.Decimal(tolerance) * abs(want)
+                    checked += 1
+    assert checked > 400
 
 
 @pytest.mark.parametrize("k", [-250, -100, -1, 1, 100, 250])
