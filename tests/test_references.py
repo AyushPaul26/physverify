@@ -453,6 +453,22 @@ def test_ou_and_heat_mode_reject_negative_time(t):
         R.periodic_heat_mode_law(1, 1.0, 1.0, 1.0, t)
 
 
+def test_ou_constant_path_at_infinite_time():
+    """theta = sigma = 0: X stays at x0, variance exactly 0 even at t = inf."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, var = R.ornstein_uhlenbeck_law(1.0, 0.0, 0.0, [0.0, 1.0, np.inf])
+    np.testing.assert_array_equal(mean, 1.0)
+    np.testing.assert_array_equal(var, 0.0)
+
+
+def test_periodic_heat_mode_rejects_decay_rate_below_normal_range():
+    """kappa (2 pi / 4.1e162)^2 = 2.3e-324 is positive but rounds to 0, which would give a variance of inf
+    at t = inf instead of 2129 (100-digit reference)."""
+    with pytest.raises(ValueError, match="smallest normal"):
+        R.periodic_heat_mode_law(1, 4.1e162, 1.0, 1e-160, np.inf, 1.0)
+
+
 def test_ou_growing_mean_rounds_to_largest_double():
     """The exact mean 1.7976931348623156712e308 (100-digit arithmetic) is 0.2 ulp below the largest
     double; m exp(r) rounded twice and came out as inf."""

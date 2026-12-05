@@ -7,6 +7,7 @@ results/corpus/SUMMARY.md). All are numpy-only and vectorised where that is natu
 from __future__ import annotations
 
 import math
+import sys
 from fractions import Fraction
 
 import numpy as np
@@ -97,6 +98,8 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     s2, e2 = ms * ms, 2 * es  # sigma^2 = s2 * 2**e2, never formed
     mt, et = np.frexp(t)
     et = (et + e2).astype(np.intc)  # exponent of sigma^2 t; C int, as ldexp takes on every platform
+    if theta == 0 and sigma == 0:  # constant path; sigma^2 t would be 0 * inf = nan at t = inf
+        return x0 + np.zeros_like(t), np.zeros_like(t)
     if theta == 0:
         with np.errstate(over="ignore", under="ignore"):  # sigma^2 t itself over- or underflows
             return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
@@ -193,6 +196,8 @@ def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0
             theta = float(exact)
         except OverflowError:
             theta = math.inf
+        if theta < sys.float_info.min:  # subnormal or 0: too few digits, and 0 drops the stationary limit
+            raise ValueError("the decay rate kappa (2 pi n / L)^2 is positive but below the smallest normal double")
     if not math.isfinite(theta):
         raise ValueError("the decay rate kappa (2 pi n / L)^2 overflows")
     return ornstein_uhlenbeck_law(a0, theta, sigma, t)
