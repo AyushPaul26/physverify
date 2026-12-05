@@ -2,6 +2,7 @@
 
 import itertools
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -402,10 +403,60 @@ def test_periodic_heat_modes_with_grid_white_noise_and_real_orthonormal_fourier_
     np.testing.assert_allclose(coords.var(axis=0, ddof=1), expected, rtol=6 * np.sqrt(2 / (paths - 1)), atol=0)
 
 
-@pytest.mark.parametrize("n,L,kappa", [(-1, 1, 1), (0.5, 1, 1), (1, 0, 1), (1, 1, -1)])
+@pytest.mark.parametrize("n,L,kappa", [(-1, 1, 1), (0.5, 1, 1), (1, 0, 1), (1, 1, -1), (10**200, 1, 1)])
 def test_periodic_heat_mode_rejects_invalid_fourier_parameters(n, L, kappa):
+    # The last case is valid but its decay rate kappa (2 pi n / L)^2 overflows.
     with pytest.raises(ValueError):
         R.periodic_heat_mode_law(n, L, kappa, 1, 0.1)
+
+
+def test_ou_variance_does_not_double_theta():
+    """theta t = 1 at the second time, but 2 theta overflows."""
+    theta, sigma = 1e308, 1e150
+    t = np.array([0.0, 1e-308])
+    x = theta * t[1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, variance = R.ornstein_uhlenbeck_law(1.0, theta, sigma, t)
+    np.testing.assert_allclose(mean, [1.0, math.exp(-x)], rtol=1e-15, atol=0)
+    assert variance[0] == 0
+    assert variance[1] == pytest.approx(sigma**2 / theta * 0.5 * -math.expm1(-2 * x), rel=1e-15, abs=0)
+    assert variance[1] == pytest.approx(4.3233235838169e-9, rel=1e-12, abs=0)
+
+
+def test_ou_variance_is_exactly_zero_without_noise():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, variance = R.ornstein_uhlenbeck_law(1.0, 1e308, 0.0, np.array([0.0, 1e-308]))
+    np.testing.assert_array_equal(variance, [0.0, 0.0])
+
+
+@pytest.mark.parametrize(
+    "theta,sigma,t,expected",
+    [
+        (1e-200, 1.0, 1e-200, 1e-200),  # theta t underflows to 0; the variance is sigma^2 t
+        (1e-300, 1e10, 1.0, 1e20),  # sigma^2 / theta overflows; the variance is sigma^2 t (1 - theta t)
+        (1e308, 1e160, 1.0, 5e11),  # sigma^2 overflows; the variance is sigma^2 / (2 theta)
+        (1e200, 1e100, 1e200, 0.5),  # theta t overflows; the variance is sigma^2 / (2 theta)
+    ],
+)
+def test_ou_variance_has_no_intermediate_overflow_or_underflow(theta, sigma, t, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, variance = R.ornstein_uhlenbeck_law(0.0, theta, sigma, t)
+    assert variance == pytest.approx(expected, rel=1e-15, abs=0)
+
+
+@pytest.mark.parametrize("k", [-250, -100, -1, 1, 100, 250])
+def test_ou_law_is_unchanged_by_exact_rescaling_of_time(k):
+    """theta -> 4^k theta, sigma -> 2^k sigma, t -> t / 4^k is exact in binary and leaves the law unchanged."""
+    s = 4.0**k
+    t = np.array([0.0, 0.03, 0.4, 7.0])
+    for theta in (1.8, -0.3):
+        expected = R.ornstein_uhlenbeck_law(-0.8, theta, 0.7, t)
+        scaled = R.ornstein_uhlenbeck_law(-0.8, theta * s, 0.7 * 2.0**k, t / s)
+        np.testing.assert_array_equal(scaled[0], expected[0])
+        np.testing.assert_array_equal(scaled[1], expected[1])
 
 
 def test_references_listing_names_real_functions():

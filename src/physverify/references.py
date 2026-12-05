@@ -83,11 +83,24 @@ def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
     Euler-Maruyama instead has stationary variance sigma^2 / [theta (2 - theta dt)]
     when 0 < theta dt < 2.
     See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
+
+    The variance is evaluated through x = theta t, without forming 2 theta or sigma^2,
+    so no intermediate overflows or underflows unless the variance itself does.
     """
     t = np.asarray(t, dtype=float)
     if theta == 0:
-        return x0 + np.zeros_like(t), sigma**2 * t
-    return x0 * np.exp(-theta * t), sigma**2 * (-np.expm1(-2 * theta * t) / (2 * theta))
+        return x0 + np.zeros_like(t), sigma * (sigma * t)
+    with np.errstate(over="ignore"):
+        x = theta * t  # may overflow to +-inf; exp and expm1 below take infinities correctly
+    mean = x0 * np.exp(-x)
+    if sigma == 0:
+        return mean, np.zeros_like(t)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        # |x| <= 1: sigma^2 t (1 - exp(-2x)) / (2x), correct even when theta t underflows to 0
+        near = sigma * (sigma * t) * np.where(x == 0, 1.0, -np.expm1(-2 * x) / (2 * x))
+        # |x| > 1: sigma^2 (1 - exp(-2x)) / (2 theta), finite whenever the variance is
+        far = sigma * (sigma / theta) * (-0.5 * np.expm1(-2 * x))
+    return mean, np.where(np.abs(x) <= 1, near, far)
 
 
 # --- diffusion and transport -------------------------------------------------------------------------
@@ -117,7 +130,11 @@ def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0
         raise ValueError("n must be a non-negative integer Fourier index")
     if not (math.isfinite(L) and L > 0 and math.isfinite(kappa) and kappa >= 0):
         raise ValueError("L must be positive and kappa non-negative, both finite")
-    return ornstein_uhlenbeck_law(a0, kappa * (2 * np.pi * n / L)**2, sigma, t)
+    k = 2 * math.pi * n / L
+    theta = kappa * k * k
+    if not math.isfinite(theta):
+        raise ValueError("the decay rate kappa (2 pi n / L)^2 overflows")
+    return ornstein_uhlenbeck_law(a0, theta, sigma, t)
 
 
 def advection_diffusion_gaussian(x, t, x0: float, sigma0: float, v: float = 0.0, D: float = 0.0):
