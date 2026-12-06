@@ -133,7 +133,7 @@ For 2D Ising samplers there are ready-made checks against Onsager's and Kaufman'
 
 ## A hand-written gradient or adjoint
 
-Check an analytic gradient or adjoint sensitivity directly against central finite differences with [`check_derivative`](reference/identities.md#physverify.identities.check_derivative):
+Check an analytic gradient or adjoint sensitivity directly against central finite differences with [`check_derivative`](reference/index.md#physverify.identities.check_derivative):
 
 ```python
 --8<-- "docs/examples/check_derivative.py"
@@ -145,7 +145,7 @@ Output:
 --8<-- "docs/examples/output/check_derivative.txt"
 ```
 
-Pick test points inside smooth regions of the domain, well away from pair cutoffs, switching functions, or piecewise kinks where the derivative jumps and finite differences straddle the corner. Leave the default `h=None` unless the function varies on a much smaller or larger scale than 1, in which case choose `h` small enough that truncation error stays below `rtol` without drowning in round-off (roughly $\varepsilon^{1/3}$ of the characteristic length scale for central differences). If changing `h` shifts the disagreement noticeably, either `h` is too large for the local curvature or the finite difference is crossing a kink or discontinuity; if the discrepancy stays constant across smaller step sizes, the analytic gradient itself has an implementation bug.
+Pick test points inside smooth regions of the domain, well away from pair cutoffs, switching functions, or piecewise kinks where the derivative jumps and finite differences straddle the corner. Leave the default `h=None` unless the function varies on a much smaller or larger scale than 1, in which case choose `h` small enough that truncation error stays below `rtol` without drowning in round-off (roughly $\varepsilon^{1/3}$ of the characteristic length scale for central differences). If changing `h` shifts the disagreement noticeably, either `h` is too large for the local curvature or the finite difference is crossing a kink or discontinuity; if the discrepancy stays constant across smaller step sizes, first check whether floating-point round-off limits the finite difference (in which case `check_derivative` reports `INCONCLUSIVE`, e.g. when `f(x)` cancels to zero at `x +/- h`) before concluding the analytic gradient has a bug.
 
 ## A slow code
 
