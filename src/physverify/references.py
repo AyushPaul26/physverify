@@ -239,6 +239,8 @@ def kepler_orbit(t, a: float = 1.0, e: float = 0.0, gm: float = 1.0, t0: float =
             E = E - dE
             if np.all(np.abs(dE) <= 1e-14 * np.abs(E)):
                 break
+        else:
+            raise ValueError(f"Kepler's equation did not converge within 50 Newton iterations for e={e!r}")
 
     cos_e = np.cos(E)
     sin_e = np.sin(E)

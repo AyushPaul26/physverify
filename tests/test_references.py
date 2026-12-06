@@ -456,3 +456,6 @@ def test_kepler_orbit_tiny_mean_anomaly_near_periapsis_and_empty_array():
         assert epos.shape == (0, 2)
         assert evel.shape == (0, 2)
 
+    with pytest.raises(ValueError, match="converge"):
+        R.kepler_orbit(1e-300, e=np.nextafter(1.0, 0.0))
+
