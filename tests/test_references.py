@@ -362,7 +362,7 @@ def test_gbm_has_no_intermediate_overflow_or_underflow():
             ctx.prec = 50
             expected = decimal.Decimal(1e300) * decimal.Decimal(-800).exp()
         got = R.geometric_brownian_motion(800, 0, x0=1e300, mu=-1.0, sigma=0.0)
-        assert got == pytest.approx(float(expected), rel=1e-14)
+        assert got == pytest.approx(float(expected), rel=1e-14, abs=0.0)
         # sigma**2 is inf, not OverflowError, so the exponent is -inf and the path is 0.
         assert R.geometric_brownian_motion(1.0, 0.0, x0=1.0, mu=0.0, sigma=1e160) == 0.0
 

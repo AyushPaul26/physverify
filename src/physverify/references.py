@@ -78,6 +78,9 @@ def geometric_brownian_motion(t, w, x0: float = 1.0, mu: float = 0.0, sigma: flo
     before x0 is applied (issue #168): 1e300 * exp(-800) is 3.67e-48, not 0.
     sigma**2 is formed with NumPy floats, so a huge sigma gives inf instead of
     OverflowError: sigma = 1e160 gives a path of 0 at t = 1, w = 0, not a crash.
+
+    Accurate when each term of the exponent, (mu - sigma**2/2) t and sigma w,
+    is an ordinary double.
     """
     w = np.asarray(w, dtype=float)
     t = np.asarray(t, dtype=float)
