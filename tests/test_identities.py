@@ -306,3 +306,34 @@ def test_vec_convention_tells_row_from_column_stacking():
     assert "F-order" in check_vec_convention(S_col, left, X).message
     assert not check_vec_convention(S_col, left, X, expected="C").ok
     assert check_vec_convention(np.kron(A, np.eye(3)), left, X, expected="C").ok
+
+
+def test_check_derivative_tracks_each_component_across_steps():
+    f = lambda x: np.array([100 * max(0, x - 0.04), x])  # noqa: E731
+    res = check_derivative(f, lambda x: [0, 2], [0], h=0.1)
+    assert res.status == FAIL
+    assert "resolved difference at index (1,)" in res.message
+
+
+def test_check_derivative_step_below_float_spacing():
+    res = check_derivative(lambda x: x - 1e20, lambda x: 1, [1e20], h=1)
+    assert res.status == INCONCLUSIVE
+    assert "step" in res.message and "too small" in res.message
+
+
+def test_check_derivative_collapsed_point_beside_an_ordinary_one_is_inconclusive():
+    res = check_derivative(lambda x: x, lambda x: 1.0, [1e20, 1.0], h=1.0)
+    assert res.status == INCONCLUSIVE
+
+
+def test_check_derivative_preserves_steady_worst_error_fallback():
+    def f(x):
+        g = -6 * (x - np.clip(x, -0.5, 0.5))
+        return [g, x - g]
+
+    assert check_derivative(f, lambda x: [0, 0], [0], h=1).status == FAIL
+
+
+def test_check_derivative_resolves_component_with_nonfinite_neighbor():
+    res = check_derivative(lambda x: [np.nan, x], lambda x: [0, 2], [0], h=0.1)
+    assert res.status == FAIL
