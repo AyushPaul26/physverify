@@ -321,6 +321,11 @@ def test_check_derivative_step_below_float_spacing():
     assert "step" in res.message and "too small" in res.message
 
 
+def test_check_derivative_collapsed_point_beside_an_ordinary_one_is_inconclusive():
+    res = check_derivative(lambda x: x, lambda x: 1.0, [1e20, 1.0], h=1.0)
+    assert res.status == INCONCLUSIVE
+
+
 def test_check_derivative_preserves_steady_worst_error_fallback():
     def f(x):
         g = -6 * (x - np.clip(x, -0.5, 0.5))
