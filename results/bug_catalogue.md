@@ -175,7 +175,7 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Where it is switched on:
     - [benchmark/pvbench/problems/pendulum.py:107](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L107): `sin_t2 = t2 if "small_angle_gravity" in bugs else math.sin(t2)`
 
-## pendulum / coriolis_sign_second
+## pendulum / centripetal_sign_second
 
 - Change: centripetal coupling term in the second equation has the wrong sign
 - Expected symptom: error plateaus; energy not conserved; small-oscillation frequencies unchanged because quadratic in omega1
@@ -183,7 +183,7 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Flagged by: invariant, mms, patch, reference
 - Outcome of its 6 checks: 5 FAIL, 1 PASS
 - Where it is switched on:
-    - [benchmark/pvbench/problems/pendulum.py:104](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L104): `sign2 = -1.0 if "coriolis_sign_second" in bugs else 1.0`
+    - [benchmark/pvbench/problems/pendulum.py:104](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L104): `sign2 = -1.0 if "centripetal_sign_second" in bugs else 1.0`
 
 ## pendulum / euler_instead_of_rk4
 

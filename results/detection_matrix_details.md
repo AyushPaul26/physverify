@@ -233,18 +233,18 @@
 - limit [vacuum/rk4 range] PASS: observed order 2.00 (expected 2)
 
 ### projectile / euler_instead_of_rk4
-- mms [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
-- reference [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
-- mms [vacuum/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4
-- invariant [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
+- mms [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [vacuum/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- invariant [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [vacuum/rk4] EXACT: reproduced to round-off (largest error 1.4e-14), as designed
-- mms [linear/rk4] FAIL: observed order 1.00 is below the expected 4
-- reference [linear/rk4] FAIL: observed order 1.00 is below the expected 4
-- mms [linear/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4
+- mms [linear/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [linear/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [linear/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [linear/rk4] EXACT: reproduced to round-off (largest error 1.4e-14), as designed
-- mms [quadratic/rk4] FAIL: observed order 1.00 is below the expected 4
-- reference [quadratic/rk4] FAIL: observed order 1.00 is below the expected 4
-- mms [quadratic/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4
+- mms [quadratic/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [quadratic/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [quadratic/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [quadratic/rk4] EXACT: reproduced to round-off (largest error 1.4e-14), as designed
 - limit [vacuum/rk4 range] FAIL: observed order 1.00 is below the expected 2
 
@@ -252,7 +252,7 @@
 - mms [vacuum/rk4] FAIL: error does not decrease with resolution (about 3.03 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - reference [vacuum/rk4] FAIL: error does not decrease with resolution (about 3.33 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - mms [vacuum/rk4 (whole trajectory)] FAIL: error does not decrease with resolution (about 3.03 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
-- invariant [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
+- invariant [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [vacuum/rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.9 and shrinks at about order 0.00
 - mms [linear/rk4] FAIL: error does not decrease with resolution (about 3.01 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - reference [linear/rk4] FAIL: error does not decrease with resolution (about 3.3 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
@@ -265,18 +265,18 @@
 - limit [vacuum/rk4 range] FAIL: observed order 1.01 is below the expected 2
 
 ### projectile / rk4_full_step_stage2
-- mms [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
-- reference [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
-- mms [vacuum/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4
-- invariant [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4
+- mms [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [vacuum/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- invariant [vacuum/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [vacuum/rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.0167 and shrinks at about order 1.00
-- mms [linear/rk4] FAIL: observed order 1.00 is below the expected 4
-- reference [linear/rk4] FAIL: observed order 1.00 is below the expected 4
-- mms [linear/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4
+- mms [linear/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [linear/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [linear/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [linear/rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.0165 and shrinks at about order 1.00
-- mms [quadratic/rk4] FAIL: observed order 1.00 is below the expected 4
-- reference [quadratic/rk4] FAIL: observed order 1.01 is below the expected 4
-- mms [quadratic/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4
+- mms [quadratic/rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [quadratic/rk4] FAIL: observed order 1.01 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [quadratic/rk4 (whole trajectory)] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [quadratic/rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.0159 and shrinks at about order 1.00
 - limit [vacuum/rk4 range] FAIL: observed order 1.01 is below the expected 2
 
@@ -313,9 +313,9 @@
 - limit [small-oscillation frequencies] FAIL: frequencies [np.float64(2.1219488542025706), np.float64(5.525671664678316)] differ from [2.621396023017722, 6.0009996814048545] (relative error 0.19)
 
 ### pendulum / rk4_stage4_time
-- mms [rk4] FAIL: observed order 0.98 is below the expected 4
+- mms [rk4] FAIL: observed order 0.98 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - reference [rk4] PASS: observed order 3.95 (expected 4)
-- mms [rk4 (whole trajectory)] FAIL: observed order 0.97 is below the expected 4
+- mms [rk4 (whole trajectory)] FAIL: observed order 0.97 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - invariant [rk4] PASS: observed order 5.10 (expected 4); 1 finest resolution(s) within a factor 100 of the noise floor (1e-12) were left out of the fit as round-off
 - patch [rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.0147 and shrinks at about order 1.00
 - limit [small-oscillation frequencies] PASS: frequencies match the closed form (relative error 5.8e-13)
@@ -336,7 +336,7 @@
 - patch [rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.165 and shrinks at about order -0.00
 - limit [small-oscillation frequencies] PASS: frequencies match the closed form (relative error 5.3e-13)
 
-### pendulum / coriolis_sign_second
+### pendulum / centripetal_sign_second
 - mms [rk4] FAIL: error does not decrease with resolution (about 0.905 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - reference [rk4] FAIL: error does not decrease with resolution (about 0.282 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - mms [rk4 (whole trajectory)] FAIL: error does not decrease with resolution (about 0.905 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
@@ -345,10 +345,10 @@
 - limit [small-oscillation frequencies] PASS: frequencies match the closed form (relative error 5.8e-13)
 
 ### pendulum / euler_instead_of_rk4
-- mms [rk4] FAIL: observed order 1.01 is below the expected 4
+- mms [rk4] FAIL: observed order 1.01 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - reference [rk4] FAIL: observed order 1.39 is below the expected 4
-- mms [rk4 (whole trajectory)] FAIL: observed order 1.01 is below the expected 4
-- invariant [rk4] FAIL: observed order 1.17 is below the expected 4
+- mms [rk4 (whole trajectory)] FAIL: observed order 1.01 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- invariant [rk4] FAIL: observed order 1.17 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [rk4] EXACT: reproduced to round-off (largest error 7e-15), as designed
 - limit [small-oscillation frequencies] PASS: frequencies match the closed form (relative error 5.8e-13)
 
@@ -356,15 +356,15 @@
 - mms [rk4] FAIL: error does not decrease with resolution (about 0.49 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - reference [rk4] FAIL: error does not decrease with resolution (about 1.1 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - mms [rk4 (whole trajectory)] FAIL: error does not decrease with resolution (about 0.49 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
-- invariant [rk4] FAIL: observed order 0.97 is below the expected 4
+- invariant [rk4] FAIL: observed order 0.97 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.154 and shrinks at about order 0.01
 - limit [small-oscillation frequencies] PASS: frequencies match the closed form (relative error 5.8e-13)
 
 ### pendulum / rk4_full_step_stage2
-- mms [rk4] FAIL: observed order 0.93 is below the expected 4
-- reference [rk4] FAIL: observed order 1.06 is below the expected 4
-- mms [rk4 (whole trajectory)] FAIL: observed order 0.96 is below the expected 4
-- invariant [rk4] FAIL: observed order 0.95 is below the expected 4
+- mms [rk4] FAIL: observed order 0.93 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [rk4] FAIL: observed order 1.06 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [rk4 (whole trajectory)] FAIL: observed order 0.96 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- invariant [rk4] FAIL: observed order 0.95 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.0258 and shrinks at about order 0.96
 - limit [small-oscillation frequencies] PASS: frequencies match the closed form (relative error 5.8e-13)
 
@@ -414,30 +414,30 @@
 - limit [orbit closes after one period] FAIL: error does not decrease with resolution (about 0.000331 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 
 ### kepler / euler_instead_of_rk4
-- mms [rk4] FAIL: observed order 0.99 is below the expected 4
-- reference [rk4] FAIL: observed order 0.95 is below the expected 4
-- mms [rk4 (whole trajectory)] FAIL: observed order 0.99 is below the expected 4
-- invariant [rk4] FAIL: observed order 0.97 is below the expected 4
+- mms [rk4] FAIL: observed order 0.99 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [rk4] FAIL: observed order 0.95 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [rk4 (whole trajectory)] FAIL: observed order 0.99 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- invariant [rk4] FAIL: observed order 0.97 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [rk4] EXACT: reproduced to round-off (largest error 1.1e-14), as designed
-- invariant [rk4 angular momentum] FAIL: observed order 0.99 is below the expected 4
+- invariant [rk4 angular momentum] FAIL: observed order 0.99 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - limit [orbit closes after one period] FAIL: observed order 0.49 is below the expected 4
 
 ### kepler / rk4_weights
 - mms [rk4] FAIL: error does not decrease with resolution (about 0.326 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - reference [rk4] FAIL: error does not decrease with resolution (about 0.418 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - mms [rk4 (whole trajectory)] FAIL: error does not decrease with resolution (about 0.326 at the finest level); the error is the same at every resolution, which points to something independent of the step (a jump in the model such as a potential cutoff crossing, a wrong constant, or a reference for a different problem) rather than to the integrator. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
-- invariant [rk4] FAIL: observed order 1.00 is below the expected 4
+- invariant [rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.147 and shrinks at about order -0.00
-- invariant [rk4 angular momentum] FAIL: observed order 1.00 is below the expected 4
-- limit [orbit closes after one period] FAIL: error does not decrease with resolution (about 2.19 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
+- invariant [rk4 angular momentum] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- limit [orbit closes after one period] FAIL: error does not decrease with resolution (about 2.19 at the finest level); over the finest 5 resolutions the error grows as the step shrinks, roughly like h^-0.4: round-off amplified by the step (single precision, or a difference quotient of noisy data) grows like h^-k for a k-th derivative, while a fixed defect such as a kink, a jump or a boundary value that does not converge gives about h^-1. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 
 ### kepler / rk4_full_step_stage2
-- mms [rk4] FAIL: observed order 0.99 is below the expected 4
-- reference [rk4] FAIL: observed order 0.99 is below the expected 4
-- mms [rk4 (whole trajectory)] FAIL: observed order 0.99 is below the expected 4
-- invariant [rk4] FAIL: observed order 1.00 is below the expected 4
+- mms [rk4] FAIL: observed order 0.99 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- reference [rk4] FAIL: observed order 0.99 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- mms [rk4 (whole trajectory)] FAIL: observed order 0.99 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
+- invariant [rk4] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - patch [rk4] FAIL: expected an exact solution to round-off, but the error reaches 0.00337 and shrinks at about order 1.00
-- invariant [rk4 angular momentum] FAIL: observed order 1.00 is below the expected 4
+- invariant [rk4 angular momentum] FAIL: observed order 1.00 is below the expected 4; order near 1 for a high-order method comes from a code bug or from the test setup: check that the grid matches the code's convention (endpoint included or not, x_j = j*L/n, L = n*dx) and that no boundary or initial value is only first order
 - limit [orbit closes after one period] FAIL: observed order 0.62 is below the expected 4
 
 ### heat1d / (baseline)
@@ -469,10 +469,10 @@
 - patch [FTCS cubic in x, linear in t] FAIL: expected an exact solution to round-off, but the error reaches 0.00212 and shrinks at about order 1.00
 
 ### heat1d / unstable_dt
-- mms [FTCS coupled dt ~ dx^2] FAIL: error does not decrease with resolution (about 9.53e+260 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
+- mms [FTCS coupled dt ~ dx^2] FAIL: error does not decrease with resolution (about 9.53e+260 at the finest level); over the finest 4 resolutions the error grows as the step shrinks, roughly like h^-279.4: round-off amplified by the step (single precision, or a difference quotient of noisy data) grows like h^-k for a k-th derivative, while a fixed defect such as a kink, a jump or a boundary value that does not converge gives about h^-1. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - mms [FTCS time-only refinement] PASS: observed order 1.00 (expected 1)
-- mms [FTCS space-only refinement] FAIL: error does not decrease with resolution (about 2.16e+261 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
-- reference [FTCS eigenmode decay] FAIL: error does not decrease with resolution (about 5.03e+261 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
+- mms [FTCS space-only refinement] FAIL: error does not decrease with resolution (about 2.16e+261 at the finest level); over the finest 4 resolutions the error grows as the step shrinks, roughly like h^-279.6: round-off amplified by the step (single precision, or a difference quotient of noisy data) grows like h^-k for a k-th derivative, while a fixed defect such as a kink, a jump or a boundary value that does not converge gives about h^-1. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
+- reference [FTCS eigenmode decay] FAIL: error does not decrease with resolution (about 5.03e+261 at the finest level); over the finest 4 resolutions the error grows as the step shrinks, roughly like h^-280.7: round-off amplified by the step (single precision, or a difference quotient of noisy data) grows like h^-k for a k-th derivative, while a fixed defect such as a kink, a jump or a boundary value that does not converge gives about h^-1. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - patch [FTCS cubic in x, linear in t] FAIL: expected an exact solution to round-off, but the error reaches 0.349
 
 ### heat1d / source_time_shift
@@ -506,7 +506,7 @@
 ### sod / wave_speed_without_sound
 - reference [Sod shock tube, density L1] PASS: observed order 0.59 (expected 0.5)
 - reference [smooth density wave, periodic] PASS: observed order 0.99 (expected 1)
-- reference [acoustic wave about rest, periodic] FAIL: error does not decrease with resolution (about 1.4e+05 at the finest level). If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
+- reference [acoustic wave about rest, periodic] FAIL: error does not decrease with resolution (about 1.4e+05 at the finest level); over the finest 3 resolutions the error grows as the step shrinks, roughly like h^-11.9: round-off amplified by the step (single precision, or a difference quotient of noisy data) grows like h^-k for a k-th derivative, while a fixed defect such as a kink, a jump or a boundary value that does not converge gives about h^-1. If the reference is approximate, its error may be the plateau; compare successive resolutions instead (the difference between the runs with N and 2N steps)
 - reference [acoustic pulse leaving through an open end] FAIL: 58.5 of an outgoing acoustic pulse is still in the domain after it should have left through the open end (limit 0.01): the boundary reflects or the solution is unstable
 - invariant [discrete conservation of mass, momentum, energy] EXACT: reproduced to round-off (largest error 4.4e-16), as designed
 
