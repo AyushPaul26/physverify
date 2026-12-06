@@ -122,26 +122,33 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
 
         u(x, t) = (f(x - c t) + f(x + c t)) / 2 + (1 / (2 c)) integral_{x - c t}^{x + c t} g(s) ds.
 
-    The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature, which is
-    exact for polynomials ``g`` up to degree ``2 * nodes - 1`` and approximate for other smooth ``g``.
+    Both ``f`` and ``g`` are called with NumPy arrays (so vectorized functions such as ``np.cos`` avoid
+    overhead), with a ``np.vectorize`` fallback if a scalar-only callable such as ``math.cos`` raises
+    ``TypeError``. The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature,
+    which is exact for polynomials ``g`` up to degree ``2 * nodes - 1`` and approximate for other smooth ``g``.
     Source: Strauss, Partial Differential Equations, ch. 2.
     """
     if not (math.isfinite(c) and c > 0):
         raise ValueError(f"wave speed c must be positive and finite, not {c}")
     if not isinstance(nodes, int) or isinstance(nodes, bool) or nodes < 1:
         raise ValueError(f"nodes must be a positive integer, not {nodes}")
+    def _eval(fn, arr: np.ndarray) -> np.ndarray:
+        try:
+            vals = fn(arr)
+        except TypeError:
+            vals = np.vectorize(fn, otypes=[float])(arr)
+        return np.broadcast_to(np.asarray(vals, dtype=float), arr.shape)
+
     x_arr, t_arr = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(t, dtype=float))
     scalar = np.ndim(x) == 0 and np.ndim(t) == 0
     xm = x_arr - c * t_arr
     xp = x_arr + c * t_arr
-    fxm = np.broadcast_to(np.asarray(f(xm), dtype=float), x_arr.shape)
-    fxp = np.broadcast_to(np.asarray(f(xp), dtype=float), x_arr.shape)
-    u = 0.5 * (fxm + fxp)
+    u = 0.5 * (_eval(f, xm) + _eval(f, xp))
     if g is not None:
         xi, w = np.polynomial.legendre.leggauss(nodes)
         half = c * t_arr
         s = x_arr[..., None] + half[..., None] * xi
-        gs = np.broadcast_to(np.asarray(g(s), dtype=float), s.shape)
+        gs = _eval(g, s)
         integral = half * np.tensordot(gs, w, axes=([-1], [0]))
         u = u + integral / (2.0 * c)
     if scalar:

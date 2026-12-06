@@ -444,4 +444,12 @@ def test_wave_dalembert_scalar_callbacks_large_x_and_quadrature_degree():
     u_nodes2 = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=2)
     assert u_nodes2 == pytest.approx(1.0 / 3.0, rel=1e-14, abs=1e-14)
 
+    # Scalar-only math.* callbacks work for both scalar and array inputs
+    u_math_scalar = R.wave_dalembert(0.4, 0.3, f=math.cos, g=math.cos, c=1.2)
+    u_np_scalar = R.wave_dalembert(0.4, 0.3, f=np.cos, g=np.cos, c=1.2)
+    assert u_math_scalar == pytest.approx(u_np_scalar, rel=1e-14, abs=1e-14)
+    u_math_arr = R.wave_dalembert(xs, 0.3, f=math.sin, g=math.cos, c=1.2)
+    u_np_arr = R.wave_dalembert(xs, 0.3, f=np.sin, g=np.cos, c=1.2)
+    np.testing.assert_allclose(u_math_arr, u_np_arr, rtol=1e-14, atol=1e-14)
+
 
