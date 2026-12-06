@@ -616,3 +616,93 @@ def test_zernike_osa_is_orthonormal_on_the_unit_disk():
     assert np.isclose(zernike_osa(2, 0, 1.0, 0.0), np.sqrt(3))  # defocus sqrt(3) (2 rho^2 - 1)
     with pytest.raises(ValueError):
         zernike_osa(3, 0, 0.5, 0.0)
+
+
+@pytest.mark.parametrize("e", [0.0, 0.5, 0.9])
+def test_kepler_orbit_matches_solve_ivp_and_conserves_invariants(e):
+    scipy_integrate = pytest.importorskip("scipy.integrate")
+    a, gm = 1.5, 1.3
+    T = 2.0 * math.pi * math.sqrt(a**3 / gm)
+    pos0, vel0 = R.kepler_orbit(0.0, a=a, e=e, gm=gm)
+    y0 = np.concatenate([pos0, vel0])
+
+    def rhs(_t, z):
+        x, y, vx, vy = z
+        r3 = (x * x + y * y) ** 1.5
+        return np.array([vx, vy, -gm * x / r3, -gm * y / r3])
+
+    t_eval = np.array([0.0, 1e-4 * T, 1e-2 * T, 0.1 * T, 0.25 * T, 0.5 * T, 0.73 * T, T, 1.37 * T])
+    sol = scipy_integrate.solve_ivp(rhs, (0.0, float(t_eval[-1])), y0, t_eval=t_eval, method="DOP853", rtol=1e-13, atol=1e-14)
+    assert sol.success
+
+    pos, vel = R.kepler_orbit(t_eval, a=a, e=e, gm=gm)
+    np.testing.assert_allclose(pos, sol.y[:2].T, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(vel, sol.y[2:].T, rtol=1e-9, atol=1e-9)
+
+    r = np.linalg.norm(pos, axis=-1)
+    speed2 = np.sum(vel * vel, axis=-1)
+    energy = 0.5 * speed2 - gm / r
+    ang_mom = pos[:, 0] * vel[:, 1] - pos[:, 1] * vel[:, 0]
+    np.testing.assert_allclose(energy, -gm / (2.0 * a), rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(ang_mom, math.sqrt(gm * a * (1.0 - e * e)), rtol=1e-12, atol=1e-12)
+
+
+def test_kepler_orbit_validation_and_near_periapsis_high_eccentricity():
+    a, e, gm = 1.0, 0.9, 1.0
+    T = 2.0 * math.pi * math.sqrt(a**3 / gm)
+    pos, vel = R.kepler_orbit(1e-6 * T, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    assert np.all(np.isfinite(pos)) and np.all(np.isfinite(vel))
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=1.0, e=1.0)
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=-1.0, e=0.5)
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=1.0, e=0.5, gm=0.0)
+
+
+def test_kepler_orbit_tiny_mean_anomaly_near_periapsis_and_empty_array():
+    # Independent 50-digit Decimal bisection solve of E - e * sin(E) = M for extreme e -> 1 and tiny t.
+    import decimal
+
+    a, gm, e, t = 1.0, 1.0, 1.0 - 1e-12, 1e-16
+    with decimal.localcontext() as ctx:
+        ctx.prec = 50
+        d_e = decimal.Decimal.from_float(e)
+        d_M = (decimal.Decimal.from_float(gm) / decimal.Decimal.from_float(a) ** 3).sqrt() * decimal.Decimal.from_float(t)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = x
+            total = x
+            x2 = x * x
+            for k in range(1, 20):
+                term = -term * x2 / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        lo, hi = decimal.Decimal(0), decimal.Decimal("0.1")
+        for _ in range(170):
+            mid = (lo + hi) / 2
+            if mid - d_e * d_sin(mid) < d_M:
+                lo = mid
+            else:
+                hi = mid
+        E_bisect = float((lo + hi) / 2)
+
+    r_bisect = a * ((1.0 - e) + 2.0 * e * math.sin(0.5 * E_bisect) ** 2)
+    vx_bisect = -(math.sqrt(gm * a) / r_bisect) * math.sin(E_bisect)
+    vy_bisect = (math.sqrt(gm * a) / r_bisect) * math.sqrt(1.0 - e * e) * math.cos(E_bisect)
+
+    pos, vel = R.kepler_orbit(t, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    np.testing.assert_allclose(vel[0], vx_bisect, rtol=1e-13)
+    np.testing.assert_allclose(vel[1], vy_bisect, rtol=1e-13)
+
+    for ecc in (0.0, 0.5, 0.9):
+        epos, evel = R.kepler_orbit(np.array([]), a=1.0, e=ecc, gm=1.0)
+        assert epos.shape == (0, 2)
+        assert evel.shape == (0, 2)
+
+    with pytest.raises(ValueError, match="converge"):
+        R.kepler_orbit(1e-300, e=np.nextafter(1.0, 0.0))
+
