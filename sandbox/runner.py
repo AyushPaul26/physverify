@@ -4,7 +4,8 @@ Python 3.14 shim, run the adapter, then report files the code wrote into its own
     python /pv/runner.py <adapter.py> [args ...]
 
 Environment: PHYSVERIFY_REPO_SRC (read-only clone, default /repo-src), PHYSVERIFY_REPO (the writable copy,
-default /tmp/repo), PHYSVERIFY_PY314_SHIM=1 to apply the shim. Standard library only.
+default /tmp/repo), PHYSVERIFY_PY314_SHIM=1 to apply the shim, PHYSVERIFY_NO_REPO_PATH=1 to leave the
+repository off the import path. Standard library only.
 
 Some repositories write next to their own source (a cache in the package folder, an output folder
 that must already exist), which fails from a read-only install. Running from a copy lets the checks
@@ -175,6 +176,23 @@ def metadata_shim(root: Path) -> list:
     return names
 
 
+def import_roots(root: Path) -> list:
+    """Folders to put on the import path so `import pkg` finds the checkout: the repository root, and `src/`
+    when the packages live there (src layout). Every adapter of the 2026-12 SciML round inserted the root by hand."""
+    roots = [root]
+    src = root / "src"
+    if src.is_dir() and any((d / "__init__.py").is_file() for d in src.iterdir() if d.is_dir()):
+        roots.append(src)
+    return roots
+
+
+def with_import_roots(env: dict, roots: list) -> dict:
+    """env with the roots appended to PYTHONPATH, after /deps and any shim, so the repository cannot shadow them."""
+    parts = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
+    parts += [str(r) for r in roots if str(r) not in parts]
+    return {**env, "PYTHONPATH": os.pathsep.join(parts)}
+
+
 def main(argv) -> int:
     src = Path(os.environ.get("PHYSVERIFY_REPO_SRC", "/repo-src"))
     dst = Path(os.environ.get("PHYSVERIFY_REPO", "/tmp/repo"))
@@ -192,7 +210,10 @@ def main(argv) -> int:
             print(f"physverify sandbox: importlib.metadata.version answers 0+source for {', '.join(shimmed)} "
                   "when not installed (a source checkout)", file=sys.stderr)
     before = snapshot(dst)
-    rc = subprocess.call([sys.executable, *argv], env={**os.environ, "PHYSVERIFY_REPO": str(dst)})
+    env = {**os.environ, "PHYSVERIFY_REPO": str(dst)}
+    if os.environ.get("PHYSVERIFY_NO_REPO_PATH") != "1":
+        env = with_import_roots(env, import_roots(dst))
+    rc = subprocess.call([sys.executable, *argv], env=env)
     changed = written(before, snapshot(dst))
     if changed:
         shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
