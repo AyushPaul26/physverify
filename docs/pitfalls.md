@@ -46,7 +46,9 @@ The fix is to count: `for k in range(n): t = (k + 1) * h`.
 
 ## Leapfrog velocities half a step out of sync
 
-Leapfrog keeps positions at whole steps and velocities at half steps. A stored velocity compared with the exact velocity at the time of the positions has an O(h) error, so a correct second-order method looks first order. Compare it with the exact velocity at t + h/2, or first bring it back to t with half a kick, v - h/2 a(x):
+Leapfrog keeps positions at whole steps and velocities at half steps. A stored velocity compared with the exact velocity at the time of the positions has an O(h) error, so a correct second-order method looks first order. Compare it with the exact velocity at t + h/2, or first bring it back to t with half a kick, v - h/2 a(x).
+
+The example below drifts, then kicks, so the stored velocity leads the position, at t + h/2. If the velocity is updated before the position, it trails by h/2: compare with v(t - h/2), or add half a kick, v + h/2 a(x).
 
 ```python
 --8<-- "docs/examples/leapfrog_half_step.py"
