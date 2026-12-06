@@ -41,7 +41,8 @@ interval lies wholly outside, and INCONCLUSIVE in between: then more paths or mo
 The rates measured on synthetic data are in its docstring.
 
 Draw **new Brownian paths for every step size**: the fit treats the errors at different step sizes as
-independent. Within one path, use the same increments for the scheme and the exact solution (geometric
+independent (`brownian_paths(ns, t_end, paths, ref_factor=16, rng=...)` draws fresh fine increments per step
+size and returns them summed onto the coarse grid alongside the fine increments). Within one path, use the same increments for the scheme and the exact solution (geometric
 Brownian motion has one), or the error includes the sampling difference. With that design, on geometric
 Brownian motion (1000 seeds, 4000 paths per step size, N = 8 to 256), Euler-Maruyama at order 0.5 and
 Milstein at order 1 passed in every run, and the 99% interval missed the slope of a 2 000 000-path reference

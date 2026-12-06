@@ -3,12 +3,69 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from statistics import NormalDist
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
 from .checks import EXACT, FAIL, INCONCLUSIVE, PASS, OrderResult
+
+
+class BrownianPaths(NamedTuple):
+    """Coarse and fine Brownian increments for one step count in a strong-order study."""
+
+    coarse: np.ndarray
+    fine: np.ndarray
+
+
+def brownian_paths(
+    ns: Sequence[int],
+    t_end: float = 1.0,
+    paths: int = 1000,
+    ref_factor: int = 16,
+    *,
+    dim: int | None = None,
+    rng: np.random.Generator | int | np.random.SeedSequence | None = None,
+) -> list[BrownianPaths]:
+    """Draw independent Brownian paths for each step count in `ns` on a fine grid and sum onto the coarse grid.
+
+    Returns one ``BrownianPaths(coarse, fine)`` tuple per ``n`` in ``ns``:
+    - ``coarse`` has shape ``(paths, n)`` (or ``(paths, n, dim)`` when ``dim`` is set), with step variance ``t_end / n``.
+    - ``fine`` has shape ``(paths, n * ref_factor)`` (or ``(paths, n * ref_factor, dim)``), with step variance
+      ``t_end / (n * ref_factor)``, and sums blockwise onto ``coarse`` so scheme and reference share the same path.
+
+    Each entry in ``ns`` draws fresh increments from ``rng`` (a NumPy ``Generator``, integer seed, or ``None``),
+    satisfying ``check_order_mc``'s independence assumption across step sizes.
+    """
+    t_end_f = float(t_end)
+    if not (math.isfinite(t_end_f) and t_end_f > 0.0):
+        raise ValueError(f"t_end must be positive and finite, got {t_end!r}")
+    if isinstance(paths, bool) or not isinstance(paths, (int, np.integer)) or int(paths) < 1:
+        raise ValueError(f"paths must be a positive integer, got {paths!r}")
+    if isinstance(ref_factor, bool) or not isinstance(ref_factor, (int, np.integer)) or int(ref_factor) < 1:
+        raise ValueError(f"ref_factor must be a positive integer, got {ref_factor!r}")
+    if dim is not None and (isinstance(dim, bool) or not isinstance(dim, (int, np.integer)) or int(dim) < 1):
+        raise ValueError(f"dim must be a positive integer or None, got {dim!r}")
+
+    n_paths = int(paths)
+    factor = int(ref_factor)
+    n_dim = None if dim is None else int(dim)
+    gen = np.random.default_rng(rng)
+
+    result: list[BrownianPaths] = []
+    for n in ns:
+        if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or int(n) < 1:
+            raise ValueError(f"each step count n must be a positive integer, got {n!r}")
+        n_steps = int(n)
+        n_fine = n_steps * factor
+        h_fine = t_end_f / n_fine
+        fine_shape = (n_paths, n_fine) if n_dim is None else (n_paths, n_fine, n_dim)
+        dw_fine = gen.standard_normal(fine_shape) * math.sqrt(h_fine)
+        coarse_shape = (n_paths, n_steps, factor) if n_dim is None else (n_paths, n_steps, factor, n_dim)
+        dw_coarse = dw_fine.reshape(coarse_shape).sum(axis=2)
+        result.append(BrownianPaths(coarse=dw_coarse, fine=dw_fine))
+    return result
 
 
 def pairwise_orders(hs, errors) -> np.ndarray:
