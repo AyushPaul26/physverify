@@ -118,6 +118,10 @@ def _default_fd_step(x: float, order: int) -> float:
     raise ValueError("order must be 1 or 2")
 
 
+def _stencil_coincides(x: float, step: float) -> bool:
+    return x + step / 2 == x or x - step / 2 == x
+
+
 def fd_derivative(f: Callable, x, *, h: float | None = None, order: int = 1):
     """Central finite-difference derivative of f at x (scalar x), with one Richardson step.
 
@@ -197,6 +201,8 @@ def _diagnose_derivative_mismatch(
     x_val = float(x)
     h0 = float(h) if h else _default_fd_step(x_val, order)
     steps = (h0, h0 / 2, h0 / 4, h0 / 8)
+    if any(_stencil_coincides(x_val, s) for s in steps):
+        return INCONCLUSIVE, "step is too small for x: finite-difference stencil points coincide"
     refs = [ref0] + [fd_derivative(f, x_val, h=s, order=order) for s in steps[1:]]
     probes = [_worst(got, r, rtol, atol) for r in refs]
     excesses = [p[0] for p in probes]
@@ -204,6 +210,33 @@ def _diagnose_derivative_mismatch(
 
     step_str = ", ".join(f"{s:.2g}" for s in steps)
     err_str = ", ".join(f"{e:.3g}" for e in errs)
+    roundoff_floor = None
+    # A different component can have the largest error at each step. Test each
+    # component's own history before summarizing the overall variation.
+    try:
+        arrays = np.broadcast_arrays(got_arr, *(as_numbers(r) for r in refs))
+    except ValueError:
+        arrays = None
+    if arrays is not None:
+        component_errs = np.stack([np.abs(arrays[0] - r) for r in arrays[1:]])
+        tolerances = np.stack([atol + rtol * np.abs(r) for r in arrays[1:]])
+        min_components = np.min(component_errs, axis=0)
+        max_components = np.max(component_errs, axis=0)
+        steady = (np.all(np.isfinite(component_errs) & (component_errs > tolerances), axis=0)
+                  & (min_components > 0) & (max_components <= 1.25 * min_components))
+        if np.any(steady):
+            roundoff_floor = _fd_roundoff_floor(f, x_val, h0, order)
+            floor = np.broadcast_to(roundoff_floor, steady.shape)
+            resolved = steady & np.isfinite(floor) & (component_errs[0] > 10.0 * floor)
+            if np.any(resolved):
+                index = tuple(int(k) for k in np.argwhere(resolved)[0]) if resolved.ndim else ()
+                where = f" at index {index}" if index else ""
+                return (
+                    FAIL,
+                    f"step-size check at h = [{step_str}] found a resolved difference{where} "
+                    "that stays steady as h shrinks; points to a wrong derivative",
+                )
+
     if not all(np.isfinite(e) for e in errs):
         return (
             INCONCLUSIVE,
@@ -228,7 +261,8 @@ def _diagnose_derivative_mismatch(
             "difference (noisy or non-smooth function) rather than a wrong derivative",
         )
     if min_err > 0 and max_err <= 1.25 * min_err:
-        roundoff_floor = _fd_roundoff_floor(f, x_val, h0, order)
+        if roundoff_floor is None:
+            roundoff_floor = _fd_roundoff_floor(f, x_val, h0, order)
         dominated, floor_summary = _is_roundoff_dominated(
             got, ref0, roundoff_floor, rtol=rtol, atol=atol
         )
@@ -268,11 +302,26 @@ def check_derivative(f: Callable, df: Callable, points: Iterable, *, order: int 
     """
     pts = list(points)
     what = f"{'first' if order == 1 else 'second'} derivative agrees with finite differences"
-    evaluated = [(p, df(p), fd_derivative(f, p, h=h, order=order)) for p in pts]
+    evaluated = []
+    unresolved = None
+    if order not in (1, 2):
+        raise ValueError("order must be 1 or 2")
+    for p in pts:
+        got = df(p)
+        x_val = float(p)
+        step = float(h) if h else _default_fd_step(x_val, order)
+        if _stencil_coincides(x_val, step):
+            if not np.all(np.isfinite(as_numbers(got))):
+                return Result(FAIL, f"{what}: at x = {p!r}, analytic derivative is non-finite")
+            unresolved = f"{what}: at x = {p!r}, step is too small for x; finite-difference stencil points coincide"
+        else:
+            evaluated.append((p, got, fd_derivative(f, p, h=h, order=order)))
+    if unresolved and not evaluated:
+        return Result(INCONCLUSIVE, unresolved)
     cases = [(f"x = {p!r}", got, ref) for p, got, ref in evaluated]
     result = _verdict(what, cases, rtol, atol)
     if result.status != FAIL:
-        return result
+        return Result(INCONCLUSIVE, unresolved) if unresolved and result.status == PASS else result
 
     failing = []
     for p, got, ref in evaluated:
