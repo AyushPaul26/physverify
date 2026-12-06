@@ -720,3 +720,47 @@ def test_kepler_orbit_tiny_mean_anomaly_near_periapsis_and_empty_array():
     with pytest.raises(ValueError, match="converge"):
         R.kepler_orbit(1e-300, e=np.nextafter(1.0, 0.0))
 
+
+@pytest.mark.parametrize("e", [0.99, 0.995, 0.999, 0.9999])
+def test_kepler_orbit_converges_for_high_eccentricity_and_small_mean_anomaly(e):
+    # Computed directly, E - sin E lost digits to cancellation just above the old series cutoff
+    # (|E| = 1e-2), and Newton's method cycled there: e = 0.995, M = 7.07e-5 raised ValueError.
+    # Reference: 40-digit Decimal bisection of E - e sin E = M, independent of the Newton solver.
+    import decimal
+
+    M = np.concatenate([-np.logspace(-7, -1, 61)[::-1], np.logspace(-7, -1, 61)])
+    pos, vel = R.kepler_orbit(M, a=1.0, e=e, gm=1.0)  # n = 1, so t = M
+    assert np.all(np.isfinite(pos)) and np.all(np.isfinite(vel))
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = 40
+        d_e = decimal.Decimal.from_float(e)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = total = x
+            for k in range(1, 25):
+                term = -term * x * x / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        for i in range(0, M.size, 5):
+            d_M = decimal.Decimal.from_float(abs(float(M[i])))
+            lo, hi = decimal.Decimal(0), decimal.Decimal(2)
+            for _ in range(140):
+                mid = (lo + hi) / 2
+                if mid - d_e * d_sin(mid) < d_M:
+                    lo = mid
+                else:
+                    hi = mid
+            E = math.copysign(float((lo + hi) / 2), M[i])
+            r = (1.0 - e) + 2.0 * e * math.sin(0.5 * E) ** 2
+            # Position to round-off of a; velocity relative to the periapsis speed.
+            np.testing.assert_allclose(pos[i], [math.cos(E) - e, math.sqrt(1.0 - e * e) * math.sin(E)], rtol=0, atol=1e-14)
+            v_ref = np.array([-math.sin(E), math.sqrt(1.0 - e * e) * math.cos(E)]) / r
+            v_peri = math.sqrt((1.0 + e) / (1.0 - e))
+            np.testing.assert_allclose(vel[i], v_ref, rtol=0, atol=1e-12 * v_peri)
+
+    for m in (7.07e-5, -7.07e-5, 3e-4):  # scalar calls take the same path
+        p, v = R.kepler_orbit(m, a=1.0, e=e, gm=1.0)
+        assert np.all(np.isfinite(p)) and np.all(np.isfinite(v))
+
