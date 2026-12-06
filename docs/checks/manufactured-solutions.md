@@ -33,3 +33,24 @@ The buggy version is still close to the right answer at these step sizes, so a c
 - `mms_trajectory_study`: the largest error over the whole run, not only at the end (catches errors that cancel by the final time).
 - `backward_mms_study`: integrate from `t_end` back to 0. A code that evaluates its stages at `t + h/2` while stepping backwards passes forwards but drops to first order here.
 - `ode_checks(...)`: bundles the standard checks for an ODE solver; see [Getting started](../getting-started.md).
+
+## Residual audit: the equation itself at an exact solution
+
+A PINN library or a PDE class stores the equation as a residual function. At an exact solution of the problem every residual (PDE, forcing, boundary and initial conditions) must vanish to round-off, so one call checks the equation, the forcing, the boundary data and the derivative operators (autograd or hand-written) together, with no training and no time stepping.
+
+```python
+from physverify.residual import check_residual, residual_audit
+
+exact = lambda x: torch.sin(x[:, :1]) * torch.exp(-nu * x[:, 1:])   # from the physics, not from the code
+residual_audit({
+    "pde":    {"residual": lambda x: problem.pde(x, exact(x)), "points": interior, "scale": 1.0},
+    "x = 0":  {"residual": lambda x: problem.bc_left(x, exact(x)), "points": left, "scale": 1.0},
+})
+```
+
+- The residual may return a NumPy array, a list of arrays or a tensor (PyTorch, JAX, TensorFlow). Make the points require gradients when the residual differentiates.
+- `scale` is the size of the equation's terms: a number, or a callable that returns the terms. Without it the comparison is absolute, and the message says so.
+- The tolerance is 1e-8 relative for float64 results and 1e-4 for float32. Prefer float64 (`torch.set_default_dtype(torch.float64)`).
+- `control=` takes the residual at a slightly wrong solution. It must not vanish: if it does, the residual ignores the solution it is given and the PASS means nothing. Change the solution's shape (add 0.01 x^2), not its size: a multiple of a solution of a linear homogeneous equation (advection, waves) is still a solution.
+- On a homogeneous condition such as u = 0 on the boundary the terms are round-off, so a scale taken from them is meaningless (INCONCLUSIVE); pass the size of the solution as a number.
+- A FAIL means the equation, the forcing, a boundary value, an operator or the exact solution disagree. Check the reference first.
