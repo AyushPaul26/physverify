@@ -19,7 +19,7 @@ This wording is fixed. Use it, unchanged, wherever the project describes itself:
 
 1. **A trial report on your own solver (most wanted).** Install physverify from PyPI, write a spec for a solver you know well, and tell us how it went: what was flagged, what was missed, and where you got stuck. Even "everything passed in 20 minutes" is useful. Use the [trial report template](https://github.com/rcgiri-physics/physverify/issues/new?template=trial_report.md).
 2. **A blind test.** Make a few copies of your solver with bugs you choose (and keep one correct copy), without telling us which is which. Run physverify on all of them and report, for each: detected, missed, false alarm, or could not be set up. Results from someone other than the author are the evidence the project needs most; they will be published in `results/independent/` (anonymously if you prefer), misses first.
-3. **New seeded bugs.** The benchmark's 37 bugs were written by the author, who also wrote the checks. A bug written by someone else, added to one of the problems in `benchmark/pvbench/problems/` with its expected symptom, tests the checks more fairly.
+3. **New seeded bugs.** Of the benchmark's 38 bugs, 37 were written by the author (who also wrote the checks) and one by an outside contributor. A bug written by someone else, added to one of the problems in `benchmark/pvbench/problems/` with its expected symptom, tests the checks more fairly.
 4. **Adapters for common solver styles,** for example a SciPy `solve_ivp`-style function, or a solver that writes its output to files.
 5. **Documentation:** a step that confused you, a missing example, a typo. Small pull requests are welcome.
 6. **Exact reference solutions** from your field (with a citation), for `physverify.references`.
@@ -51,3 +51,17 @@ python -m pytest -q
 - The installed package, `src/physverify/`, holds only the checks and imports only NumPy at import time. The benchmark (seeded-bug problems, adapters, detection tables, mutation runs) is in `benchmark/pvbench/` and is not installed.
 - Where things are in `src/physverify/`: `order.py` (observed order and the PASS/FAIL rules), `mms.py` and `studies.py` (manufactured, reference, invariant and patch studies), `butcher.py` (Runge-Kutta, Rosenbrock, IMEX and dense-output order conditions), `heat.py`, `longtime.py`, `operators.py`, `identities.py`, `quantities.py`, `fluxes.py` and `stencils.py` (the other check families), `references.py` (exact references), `stochastic/` (Ising and Ito checks), `loaders.py` (importing other people's code), `report.py`, `cli.py` and `pytest_plugin.py` (running specs), `declarative.py` (specs in `pyproject.toml`), `bridge.py` (compiled solvers), `mutate.py`, `confirm.py` and `smoke.py` (the commands of the same name), and `scan.py` with `stages/` and `probing/` (`physverify scan`).
 - Before adding a new kind of check, open an issue first. New checks should deepen what exists (ODE and PDE time integration, convergence, conservation) rather than widen the scope; see the principles in [ROADMAP.md](ROADMAP.md).
+
+### Adding an exact reference
+
+A function in `physverify.references` is what other people's results are compared with, so a wrong value there would report bugs that are not there. What it needs:
+
+- **The right formula, from a source.** Cite a textbook or paper in the docstring, and check the function against something independent of it: plug it into its own equation (`physverify.residual.check_residual`), compare it with a high-accuracy numerical solve, or check an invariant such as energy, a mean or a symmetry.
+- **Accurate values for physically sensible inputs.** Test ordinary cases and the limits that matter physically, such as t = 0, long times, zero damping or noise, and arrays as well as scalars.
+- **A clear `ValueError` for inputs it cannot handle,** such as a negative time or a parameter out of range, instead of a wrong number.
+
+It does not need to be accurate to the last bit at extreme floating-point inputs (values near 1e308, subnormal numbers). If you find such a case, say so in the docstring or open an issue; a reference that raises an error there is fine.
+
+### How pull requests are reviewed
+
+Every pull request is read and run by the maintainer, often with help from an automated review. Besides the usual requirements (tests that can fail, docs, staying within the linked issue), the maintainer decides which findings block the merge. As a rule, a wrong value or a wrong verdict from a check, for an input someone could realistically use, is fixed before merging, however many review rounds that takes. Cases that need extreme inputs, or that raise a clear error rather than give a wrong answer, usually go into the documentation or a follow-up issue, so the pull request is not held up. You are welcome to fix your own pull request; for small or urgent fixes the maintainer may push to it and will say so in a comment.

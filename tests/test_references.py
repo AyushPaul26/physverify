@@ -1,7 +1,9 @@
 """Each reference in physverify.references against an independent computation."""
 
+import decimal
 import itertools
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -351,9 +353,268 @@ def test_gbm_initial_value_and_deterministic_limit():
                                [3 * math.e, 3 * math.e])
 
 
+def test_gbm_has_no_intermediate_overflow_or_underflow():
+    """exp(-800) underflows and sigma = 1e160 overflows a Python float (issue #168)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # 1e300 * exp(-800), against 50-digit decimal arithmetic.
+        with decimal.localcontext() as ctx:
+            ctx.prec = 50
+            expected = decimal.Decimal(1e300) * decimal.Decimal(-800).exp()
+        got = R.geometric_brownian_motion(800, 0, x0=1e300, mu=-1.0, sigma=0.0)
+        assert got == pytest.approx(float(expected), rel=1e-14, abs=0.0)
+        # sigma**2 is inf, not OverflowError, so the exponent is -inf and the path is 0.
+        assert R.geometric_brownian_motion(1.0, 0.0, x0=1.0, mu=0.0, sigma=1e160) == 0.0
+
+
+@pytest.mark.parametrize("theta", [0.0, 1e-18, 1.8])
+def test_ou_one_step_moments_with_standard_real_brownian_noise(theta):
+    """One unit-variance Brownian driver, with no spatial or Fourier scaling."""
+    x0, sigma, h, paths = -0.8, 0.7, 0.4, 32768
+    # Integrate the squared convolution kernel independently of the closed form.
+    nodes, weights = np.polynomial.legendre.leggauss(16)
+    draw_variance = sigma**2 * h / 2 * np.dot(weights, np.exp(-theta * h * (nodes + 1)))
+    draw_mean = x0 * math.exp(-theta * h)
+    samples = draw_mean + np.sqrt(draw_variance) * np.random.default_rng(146).standard_normal(paths)
+    mean, variance = R.ornstein_uhlenbeck_law(x0, theta, sigma, h)
+
+    assert R.ornstein_uhlenbeck_law(x0, theta, sigma, 0) == (x0, 0)
+    assert mean == pytest.approx(draw_mean, rel=1e-14)
+    assert variance == pytest.approx(draw_variance, rel=1e-14)
+    # Six Gaussian standard errors for both the mean and the unbiased sample variance.
+    assert abs(samples.mean() - mean) <= 6 * np.sqrt(variance / paths)
+    assert abs(samples.var(ddof=1) - variance) <= 6 * variance * np.sqrt(2 / (paths - 1))
+
+
+@pytest.mark.parametrize("steps", [1, 48])
+def test_periodic_heat_modes_with_grid_white_noise_and_real_orthonormal_fourier_basis(steps):
+    """Grid kicks have variance sigma^2 dt/dx in a real L2-orthonormal Fourier basis."""
+    N, L, kappa, sigma, dt, paths = 8, 3.0, 0.15, 0.7, 0.4, 8192
+    theta = kappa * (2 * np.pi * np.arange(N // 2 + 1) / L)**2
+    decay = np.exp(-theta * dt)
+    gain = np.ones_like(decay)
+    gain[1:] = np.sqrt((1 - decay[1:]**2) / (2 * theta[1:] * dt))
+    rng = np.random.default_rng(1460)
+    u_hat = np.zeros((paths, N // 2 + 1), dtype=complex)
+    for _ in range(steps):
+        kick = sigma * np.sqrt(dt / (L / N)) * rng.standard_normal((paths, N))
+        u_hat = decay * u_hat + gain * np.fft.rfft(kick)
+
+    # DC and Nyquist have one real coordinate each. Interior modes have cos and sin coordinates.
+    u_hat *= np.sqrt(L) / N
+    interior = np.sqrt(2) * u_hat[:, 1:-1]
+    coords = np.column_stack((u_hat[:, 0].real, interior.real, -interior.imag, u_hat[:, -1].real))
+    modes = [0, 1, 2, 3, 1, 2, 3, 4]
+    t = steps * dt
+    expected = np.array([R.periodic_heat_mode_law(n, L, kappa, sigma, t)[1] for n in modes])
+    assert R.periodic_heat_mode_law(0, L, kappa, sigma, t, a0=2.0) == (2.0, sigma**2 * t)
+    np.testing.assert_array_equal(u_hat[:, [0, -1]].imag, 0)
+    if steps > 1:
+        # The slowest damped mode's finite-time deficit exp(-2 theta[1] t) is < 2e-11.
+        stationary = sigma**2 / (2 * theta[modes[1:]])
+        np.testing.assert_allclose(expected[1:], stationary, rtol=2e-11, atol=0)
+        expected[1:] = stationary
+    # Across the eight real coordinates, six Gaussian variance SEs leave ample familywise margin.
+    np.testing.assert_allclose(coords.var(axis=0, ddof=1), expected, rtol=6 * np.sqrt(2 / (paths - 1)), atol=0)
+
+
+@pytest.mark.parametrize("n,L,kappa", [(-1, 1, 1), (0.5, 1, 1), (1, 0, 1), (1, 1, -1), (10**200, 1, 1)])
+def test_periodic_heat_mode_rejects_invalid_fourier_parameters(n, L, kappa):
+    # The last case is valid but its decay rate kappa (2 pi n / L)^2 overflows.
+    with pytest.raises(ValueError):
+        R.periodic_heat_mode_law(n, L, kappa, 1, 0.1)
+
+
+@pytest.mark.parametrize("n,L,kappa", [(10**308, 1e308, 1.0), (10**400, 1e300, 1e-200)])
+def test_periodic_heat_mode_huge_n_and_L(n, L, kappa):
+    """Both decay rates are (2 pi)^2, but 2 pi n overflows and 10**400 is too large for a float."""
+    mean, var = R.periodic_heat_mode_law(n, L, kappa, 0.0, 0.01, a0=1.0)
+    assert math.isclose(float(mean), math.exp(-4 * math.pi**2 * 0.01), rel_tol=1e-13) and float(var) == 0
+
+
+def test_periodic_heat_mode_subnormal_kappa_with_huge_wave_number():
+    """k^2 overflows but kappa = 5e-324 brings the decay rate back to 1.95e294 (80-digit reference)."""
+    mean, var = R.periodic_heat_mode_law(10**308, 1.0, 5e-324, 0.0, 1e-294, a0=1.0)
+    assert math.isclose(float(mean), 0.14220394931347984654, rel_tol=1e-14) and float(var) == 0
+
+
+def test_ou_keeps_rounding_error_of_theta_t():
+    """At theta t = -710.2 the rounding of theta t moved exp by 1e-13: the mean overflowed and the
+    variance was off by 1e-13. References from 60-digit arithmetic."""
+    theta, t = -1.7667593012069047, 401.9694274522728
+    mean = R.ornstein_uhlenbeck_law(0.6699770246628436, theta, 0.0, t)[0]
+    assert float(mean) == 1.7976931348622409e308
+    var = R.ornstein_uhlenbeck_law(1.0, theta, 1e-160, t)[1]
+    assert math.isclose(float(var), 2.0375295603630125512e296, rel_tol=1e-15)
+
+
+def test_ou_infinite_time_and_zero_theta_overflow_without_warnings():
+    """t = inf gives the stationary moments (0, sigma^2 / (2 theta)); sigma^2 t overflowing at theta = 0
+    gives inf. Neither warns."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, var = R.ornstein_uhlenbeck_law(1.0, 0.5, 1.0, [1.0, np.inf])
+        assert float(R.ornstein_uhlenbeck_law(1.0, 0.0, 1e308, 1.0)[1]) == np.inf
+    np.testing.assert_allclose(mean, [math.exp(-0.5), 0.0], rtol=1e-15)
+    np.testing.assert_allclose(var, [-math.expm1(-1.0), 1.0], rtol=1e-15)
+
+
+@pytest.mark.parametrize("t", [-1.0, [0.5, -1e-300]])
+def test_ou_and_heat_mode_reject_negative_time(t):
+    with pytest.raises(ValueError, match="non-negative"):
+        R.ornstein_uhlenbeck_law(1.0, 0.5, 1.0, t)
+    with pytest.raises(ValueError, match="non-negative"):
+        R.periodic_heat_mode_law(1, 1.0, 1.0, 1.0, t)
+
+
+def test_ou_constant_path_at_infinite_time():
+    """theta = sigma = 0: X stays at x0, variance exactly 0 even at t = inf."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, var = R.ornstein_uhlenbeck_law(1.0, 0.0, 0.0, [0.0, 1.0, np.inf])
+    np.testing.assert_array_equal(mean, 1.0)
+    np.testing.assert_array_equal(var, 0.0)
+
+
+def test_periodic_heat_mode_rejects_decay_rate_below_normal_range():
+    """kappa (2 pi / 4.1e162)^2 = 2.3e-324 is positive but rounds to 0, which would give a variance of inf
+    at t = inf instead of 2129 (100-digit reference)."""
+    with pytest.raises(ValueError, match="smallest normal"):
+        R.periodic_heat_mode_law(1, 4.1e162, 1.0, 1e-160, np.inf, 1.0)
+
+
+def test_ou_growing_mean_rounds_to_largest_double():
+    """The exact mean 1.7976931348623156712e308 (100-digit arithmetic) is 0.2 ulp below the largest
+    double; m exp(r) rounded twice and came out as inf."""
+    mean = R.ornstein_uhlenbeck_law(8.927079914993344e307, -1.0, 0.0, 0.7)[0]
+    assert float(mean) == np.finfo(float).max
+
+
+@pytest.mark.parametrize("n,L,kappa", [(1, np.int64(2), 0.25), (np.int64(1), 2.0, np.float32(0.25)), (2, 4, np.int64(1) / 4)])
+def test_periodic_heat_mode_numpy_scalars(n, L, kappa):
+    """NumPy scalars give the same moments as floats: decay rate pi^2 / 4, mean 3 exp(-pi^2 / 8)."""
+    theta = math.pi**2 / 4
+    mean, var = R.periodic_heat_mode_law(n, L, kappa, 1.0, 0.5, a0=3.0)
+    assert math.isclose(float(mean), 3 * math.exp(-theta * 0.5), rel_tol=1e-14)
+    assert math.isclose(float(var), -math.expm1(-2 * theta * 0.5) / (2 * theta), rel_tol=1e-14)
+
+
+def test_periodic_heat_mode_numpy_integer_kappa():
+    mean = R.periodic_heat_mode_law(1, 2.0, np.int64(3), 0.0, 0.5, a0=3.0)[0]
+    assert math.isclose(float(mean), 3 * math.exp(-3 * math.pi**2 * 0.5), rel_tol=1e-14)
+
+
+def test_periodic_heat_mode_zero_kappa_with_huge_n():
+    """kappa = 0 gives decay rate 0 exactly, not 0 * inf = nan."""
+    mean, var = R.periodic_heat_mode_law(10**308, 1e308, 0.0, 2.0, 0.5, a0=1.5)
+    assert float(mean) == 1.5 and float(var) == 4.0 * 0.5
+
+
+def test_ou_variance_does_not_double_theta():
+    """theta t = 1 at the second time, but 2 theta overflows."""
+    theta, sigma = 1e308, 1e150
+    t = np.array([0.0, 1e-308])
+    x = theta * t[1]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, variance = R.ornstein_uhlenbeck_law(1.0, theta, sigma, t)
+    np.testing.assert_allclose(mean, [1.0, math.exp(-x)], rtol=1e-15, atol=0)
+    assert variance[0] == 0
+    assert variance[1] == pytest.approx(sigma**2 / theta * 0.5 * -math.expm1(-2 * x), rel=1e-15, abs=0)
+    assert variance[1] == pytest.approx(4.3233235838169e-9, rel=1e-12, abs=0)
+
+
+def test_ou_variance_is_exactly_zero_without_noise():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, variance = R.ornstein_uhlenbeck_law(1.0, 1e308, 0.0, np.array([0.0, 1e-308]))
+    np.testing.assert_array_equal(variance, [0.0, 0.0])
+
+
+@pytest.mark.parametrize(
+    "theta,sigma,t,expected",
+    [
+        (1e-200, 1.0, 1e-200, 1e-200),  # theta t underflows to 0; the variance is sigma^2 t
+        (1e-300, 1e10, 1.0, 1e20),  # sigma^2 / theta overflows; the variance is sigma^2 t (1 - theta t)
+        (1e308, 1e160, 1.0, 5e11),  # sigma^2 overflows; the variance is sigma^2 / (2 theta)
+        (1e200, 1e100, 1e200, 0.5),  # theta t overflows; the variance is sigma^2 / (2 theta)
+        # sigma (sigma / theta) overflows, but sigma^2 / (2 theta) is about 1.1e308
+        (1e308, 1.5e308, 1.0, 1.5e308 / 1e308 * 0.5 * 1.5e308),
+        # subnormal theta with theta t > 1; the variance is about 9.8e307
+        (6.7e-309, 1.2, 1.5e308, 1.2 * 1.2 * -0.5 * math.expm1(-2 * (6.7e-309 * 1.5e308)) / 6.7e-309),
+        # theta < 0: exp(-2 theta t) = exp(800) overflows, the variance sigma^2 exp(800) / 2 does not
+        (-1.0, 1e-200, 400.0, (1e-200 * math.exp(400.0)) ** 2 / 2),
+    ],
+)
+def test_ou_variance_has_no_intermediate_overflow_or_underflow(theta, sigma, t, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _, variance = R.ornstein_uhlenbeck_law(0.0, theta, sigma, t)
+    assert variance == pytest.approx(expected, rel=2e-15, abs=0)
+
+
+@pytest.mark.parametrize(
+    "x0,theta,t,expected",
+    [
+        (1e300, 1.0, 800.0, 1e300 * math.exp(-400.0) * math.exp(-400.0)),  # exp(-800) underflows
+        (1e-300, -1.0, 750.0, 1e-300 * math.exp(375.0) * math.exp(375.0)),  # exp(750) overflows
+        (0.0, -1.0, 1e308, 0.0),  # exp(1e308) overflows; a zero start keeps a zero mean
+    ],
+)
+def test_ou_mean_has_no_intermediate_overflow_or_underflow(x0, theta, t, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mean, variance = R.ornstein_uhlenbeck_law(x0, theta, 0.0, t)
+    assert mean == pytest.approx(expected, rel=2e-15, abs=0)
+    assert variance == 0
+
+
+def test_ou_moments_match_a_60_digit_reference_across_the_float_range():
+    """Log-uniform inputs over the whole double range, against decimal arithmetic."""
+    rng = np.random.default_rng(1641)
+    eps, tiny, huge = np.finfo(float).eps, np.finfo(float).tiny, np.finfo(float).max
+    checked = 0
+    with decimal.localcontext() as ctx:
+        ctx.prec = 60
+        for _ in range(600):
+            theta, x0 = (rng.choice([-1.0, 1.0]) * 10.0 ** rng.uniform(-320, 308) for _ in range(2))
+            sigma, t = (10.0 ** rng.uniform(-320, 308) for _ in range(2))
+            x = decimal.Decimal(theta) * decimal.Decimal(t)
+            if abs(x) > 10_000:  # exp(-x) and exp(-2x) are then far outside the double range
+                continue
+            mean, variance = R.ornstein_uhlenbeck_law(x0, theta, sigma, t)
+            psi = 1 - x if abs(x) < decimal.Decimal("1e-30") else (1 - (-2 * x).exp()) / (2 * x)
+            exact = (decimal.Decimal(x0) * (-x).exp(), decimal.Decimal(sigma) ** 2 * decimal.Decimal(t) * psi)
+            # Rounding theta t perturbs exp(-x) by about |x| eps and exp(-2x) by 2 |x| eps.
+            tolerance = (8 + 4 * float(abs(x))) * eps
+            for got, want in zip((mean, variance), exact):
+                if tiny <= abs(want) <= huge:
+                    assert abs(decimal.Decimal(float(got)) - want) <= decimal.Decimal(tolerance) * abs(want)
+                    checked += 1
+    assert checked > 400
+
+
+@pytest.mark.parametrize("k", [-250, -100, -1, 1, 100, 250])
+def test_ou_law_is_unchanged_by_exact_rescaling_of_time(k):
+    """theta -> 4^k theta, sigma -> 2^k sigma, t -> t / 4^k is exact in binary and leaves the law unchanged."""
+    s = 4.0**k
+    t = np.array([0.0, 0.03, 0.4, 7.0])
+    for theta in (1.8, -0.3):
+        expected = R.ornstein_uhlenbeck_law(-0.8, theta, 0.7, t)
+        scaled = R.ornstein_uhlenbeck_law(-0.8, theta * s, 0.7 * 2.0**k, t / s)
+        np.testing.assert_array_equal(scaled[0], expected[0])
+        np.testing.assert_array_equal(scaled[1], expected[1])
+
+
 def test_references_listing_names_real_functions():
     for name in R.REFERENCES:
         assert callable(getattr(R, name))
+
+
+def test_references_keys_and_descriptions_are_ascii():
+    for name, description in R.REFERENCES.items():
+        name.encode("ascii")
+        description.encode("ascii")
 
 
 def test_zernike_osa_is_orthonormal_on_the_unit_disk():
@@ -438,9 +699,9 @@ def test_wave_dalembert_scalar_callbacks_large_x_and_quadrature_degree():
     u_large_x = R.wave_dalembert(float(2**54), 0.25, f=lambda s: 0.0, g=lambda s: 1.0, c=1.0)
     assert u_large_x == pytest.approx(0.25, rel=1e-14, abs=1e-14)
 
-    # nodes=1 Gauss-Legendre rule integrates only up to degree 2*1 - 1 = 1 exactly, not degree 2
-    u_nodes1 = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=1)
-    assert u_nodes1 == pytest.approx(0.0, abs=1e-15)
+    # nodes=1 Gauss-Legendre rule does not integrate degree-2 g(s)=s^2 accurately and must raise
+    with pytest.raises(ValueError, match="nodes"):
+        R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=1)
     u_nodes2 = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=2)
     assert u_nodes2 == pytest.approx(1.0 / 3.0, rel=1e-14, abs=1e-14)
 
@@ -452,4 +713,142 @@ def test_wave_dalembert_scalar_callbacks_large_x_and_quadrature_degree():
     u_np_arr = R.wave_dalembert(xs, 0.3, f=np.sin, g=np.cos, c=1.2)
     np.testing.assert_allclose(u_math_arr, u_np_arr, rtol=1e-14, atol=1e-14)
 
+    # Oscillatory g=cos over long time t=100: default nodes=32 must raise rather than return garbage,
+    # and raising nodes converges to the exact cos(x) * sin(t) solution
+    with pytest.raises(ValueError, match="nodes"):
+        R.wave_dalembert(0.0, 100.0, f=lambda s: 0.0, g=np.cos, c=1.0)
+    u_long = R.wave_dalembert(0.0, 100.0, f=lambda s: 0.0, g=np.cos, c=1.0, nodes=200)
+    assert u_long == pytest.approx(math.sin(100.0), rel=1e-11, abs=1e-11)
 
+
+@pytest.mark.parametrize("e", [0.0, 0.5, 0.9])
+def test_kepler_orbit_matches_solve_ivp_and_conserves_invariants(e):
+    scipy_integrate = pytest.importorskip("scipy.integrate")
+    a, gm = 1.5, 1.3
+    T = 2.0 * math.pi * math.sqrt(a**3 / gm)
+    pos0, vel0 = R.kepler_orbit(0.0, a=a, e=e, gm=gm)
+    y0 = np.concatenate([pos0, vel0])
+
+    def rhs(_t, z):
+        x, y, vx, vy = z
+        r3 = (x * x + y * y) ** 1.5
+        return np.array([vx, vy, -gm * x / r3, -gm * y / r3])
+
+    t_eval = np.array([0.0, 1e-4 * T, 1e-2 * T, 0.1 * T, 0.25 * T, 0.5 * T, 0.73 * T, T, 1.37 * T])
+    sol = scipy_integrate.solve_ivp(rhs, (0.0, float(t_eval[-1])), y0, t_eval=t_eval, method="DOP853", rtol=1e-13, atol=1e-14)
+    assert sol.success
+
+    pos, vel = R.kepler_orbit(t_eval, a=a, e=e, gm=gm)
+    np.testing.assert_allclose(pos, sol.y[:2].T, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(vel, sol.y[2:].T, rtol=1e-9, atol=1e-9)
+
+    r = np.linalg.norm(pos, axis=-1)
+    speed2 = np.sum(vel * vel, axis=-1)
+    energy = 0.5 * speed2 - gm / r
+    ang_mom = pos[:, 0] * vel[:, 1] - pos[:, 1] * vel[:, 0]
+    np.testing.assert_allclose(energy, -gm / (2.0 * a), rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(ang_mom, math.sqrt(gm * a * (1.0 - e * e)), rtol=1e-12, atol=1e-12)
+
+
+def test_kepler_orbit_validation_and_near_periapsis_high_eccentricity():
+    a, e, gm = 1.0, 0.9, 1.0
+    T = 2.0 * math.pi * math.sqrt(a**3 / gm)
+    pos, vel = R.kepler_orbit(1e-6 * T, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    assert np.all(np.isfinite(pos)) and np.all(np.isfinite(vel))
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=1.0, e=1.0)
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=-1.0, e=0.5)
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=1.0, e=0.5, gm=0.0)
+
+
+def test_kepler_orbit_tiny_mean_anomaly_near_periapsis_and_empty_array():
+    # Independent 50-digit Decimal bisection solve of E - e * sin(E) = M for extreme e -> 1 and tiny t.
+    import decimal
+
+    a, gm, e, t = 1.0, 1.0, 1.0 - 1e-12, 1e-16
+    with decimal.localcontext() as ctx:
+        ctx.prec = 50
+        d_e = decimal.Decimal.from_float(e)
+        d_M = (decimal.Decimal.from_float(gm) / decimal.Decimal.from_float(a) ** 3).sqrt() * decimal.Decimal.from_float(t)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = x
+            total = x
+            x2 = x * x
+            for k in range(1, 20):
+                term = -term * x2 / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        lo, hi = decimal.Decimal(0), decimal.Decimal("0.1")
+        for _ in range(170):
+            mid = (lo + hi) / 2
+            if mid - d_e * d_sin(mid) < d_M:
+                lo = mid
+            else:
+                hi = mid
+        E_bisect = float((lo + hi) / 2)
+
+    r_bisect = a * ((1.0 - e) + 2.0 * e * math.sin(0.5 * E_bisect) ** 2)
+    vx_bisect = -(math.sqrt(gm * a) / r_bisect) * math.sin(E_bisect)
+    vy_bisect = (math.sqrt(gm * a) / r_bisect) * math.sqrt(1.0 - e * e) * math.cos(E_bisect)
+
+    pos, vel = R.kepler_orbit(t, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    np.testing.assert_allclose(vel[0], vx_bisect, rtol=1e-13)
+    np.testing.assert_allclose(vel[1], vy_bisect, rtol=1e-13)
+
+    for ecc in (0.0, 0.5, 0.9):
+        epos, evel = R.kepler_orbit(np.array([]), a=1.0, e=ecc, gm=1.0)
+        assert epos.shape == (0, 2)
+        assert evel.shape == (0, 2)
+
+    with pytest.raises(ValueError, match="converge"):
+        R.kepler_orbit(1e-300, e=np.nextafter(1.0, 0.0))
+
+
+@pytest.mark.parametrize("e", [0.99, 0.995, 0.999, 0.9999])
+def test_kepler_orbit_converges_for_high_eccentricity_and_small_mean_anomaly(e):
+    # Computed directly, E - sin E lost digits to cancellation just above the old series cutoff
+    # (|E| = 1e-2), and Newton's method cycled there: e = 0.995, M = 7.07e-5 raised ValueError.
+    # Reference: 40-digit Decimal bisection of E - e sin E = M, independent of the Newton solver.
+    import decimal
+
+    M = np.concatenate([-np.logspace(-7, -1, 61)[::-1], np.logspace(-7, -1, 61)])
+    pos, vel = R.kepler_orbit(M, a=1.0, e=e, gm=1.0)  # n = 1, so t = M
+    assert np.all(np.isfinite(pos)) and np.all(np.isfinite(vel))
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = 40
+        d_e = decimal.Decimal.from_float(e)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = total = x
+            for k in range(1, 25):
+                term = -term * x * x / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        for i in range(0, M.size, 5):
+            d_M = decimal.Decimal.from_float(abs(float(M[i])))
+            lo, hi = decimal.Decimal(0), decimal.Decimal(2)
+            for _ in range(140):
+                mid = (lo + hi) / 2
+                if mid - d_e * d_sin(mid) < d_M:
+                    lo = mid
+                else:
+                    hi = mid
+            E = math.copysign(float((lo + hi) / 2), M[i])
+            r = (1.0 - e) + 2.0 * e * math.sin(0.5 * E) ** 2
+            # Position to round-off of a; velocity relative to the periapsis speed.
+            np.testing.assert_allclose(pos[i], [math.cos(E) - e, math.sqrt(1.0 - e * e) * math.sin(E)], rtol=0, atol=1e-14)
+            v_ref = np.array([-math.sin(E), math.sqrt(1.0 - e * e) * math.cos(E)]) / r
+            v_peri = math.sqrt((1.0 + e) / (1.0 - e))
+            np.testing.assert_allclose(vel[i], v_ref, rtol=0, atol=1e-12 * v_peri)
+
+    for m in (7.07e-5, -7.07e-5, 3e-4):  # scalar calls take the same path
+        p, v = R.kepler_orbit(m, a=1.0, e=e, gm=1.0)
+        assert np.all(np.isfinite(p)) and np.all(np.isfinite(v))

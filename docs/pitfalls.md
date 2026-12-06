@@ -44,6 +44,22 @@ reading, the check says INCONCLUSIVE rather than PASS.
 
 The fix is to count: `for k in range(n): t = (k + 1) * h`.
 
+## Leapfrog velocities half a step out of sync
+
+Leapfrog keeps positions at whole steps and velocities at half steps. A stored velocity compared with the exact velocity at the time of the positions has an O(h) error, so a correct second-order method looks first order. Compare it with the exact velocity at t + h/2, or first bring it back to t with half a kick, v - h/2 a(x).
+
+The example below drifts, then kicks, so the stored velocity leads the position, at t + h/2. If the velocity is updated before the position, it trails by h/2: compare with v(t - h/2), or add half a kick, v + h/2 a(x).
+
+```python
+--8<-- "docs/examples/leapfrog_half_step.py"
+```
+
+Output:
+
+```text
+--8<-- "docs/examples/output/leapfrog_half_step.txt"
+```
+
 ## Errors already at round-off
 
 If the coarsest step already gives an error of 1e-13, the error cannot shrink any more and the study reports INCONCLUSIVE or EXACT, not a failure. Use *coarser* steps. The message says when this happened.
@@ -92,6 +108,10 @@ Subtract the reference in float64. If the difference is taken in float32, errors
 solution are lost before the check sees them: the measured errors stall at that level and the verdict is
 INCONCLUSIVE or a plateau FAIL, although the solver converges. A solver that itself computes in float32
 can be checked only down to that level; say so in the test, and stop the resolutions there.
+
+## Importing one module of a package whose `__init__` pulls in everything
+
+Some packages import their whole training stack in `__init__.py` (neuraloperator imports the trainer, data loaders and optional plotting), so testing one numerical module needs many unrelated installs. Installing them is the reliable fix. If you instead stub the parent package to load only the module you test, remember that the skipped `__init__` may also have done set-up the module relies on: in neuraloperator, importing `neuralop.layers` set tensorly's backend to PyTorch, and without it the Fourier-continuation code raised a misleading `TypeError` about tensor types. Repeat that set-up yourself (`tensorly.set_backend("pytorch")`), and run one known-good case first, so a failure from the stub is not taken for a bug in the code.
 
 ## Spec mistakes seen in the October 2026 sessions
 

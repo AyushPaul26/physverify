@@ -1,7 +1,9 @@
 """The command line, the JSON and HTML reports, and the pytest plugin."""
 
 import json
+import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,6 +12,16 @@ import pytest
 from physverify.cli import main
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def test_references_lists_exact_stochastic_laws_under_cp437():
+    result = subprocess.run(
+        [sys.executable, "-m", "physverify", "references"],
+        env={**os.environ, "PYTHONIOENCODING": "cp437"},
+        capture_output=True, encoding="cp437", check=True,
+    )
+    names = {line.split()[0] for line in result.stdout.splitlines() if line}
+    assert {"ornstein_uhlenbeck_law", "periodic_heat_mode_law"} <= names
 
 
 @pytest.fixture

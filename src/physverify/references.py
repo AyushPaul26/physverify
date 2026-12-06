@@ -7,6 +7,8 @@ results/corpus/SUMMARY.md). All are numpy-only and vectorised where that is natu
 from __future__ import annotations
 
 import math
+import sys
+from fractions import Fraction
 
 import numpy as np
 
@@ -71,8 +73,102 @@ def geometric_brownian_motion(t, w, x0: float = 1.0, mu: float = 0.0, sigma: flo
 
     w is W(t), one Brownian value per path, with W(0) = 0.
     See Kloeden and Platen, Numerical Solution of Stochastic Differential Equations (1992).
+
+    x0 * exp(z) is formed with _ldexp_exp, so exp(z) never under- or overflows
+    before x0 is applied (issue #168): 1e300 * exp(-800) is 3.67e-48, not 0.
+    sigma**2 is formed with NumPy floats, so a huge sigma gives inf instead of
+    OverflowError: sigma = 1e160 gives a path of 0 at t = 1, w = 0, not a crash.
+
+    Accurate when each term of the exponent, (mu - sigma**2/2) t and sigma w,
+    is an ordinary double.
     """
-    return x0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * np.asarray(w))
+    w = np.asarray(w, dtype=float)
+    t = np.asarray(t, dtype=float)
+    sigma_f = np.asarray(sigma, dtype=float)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        s2 = sigma_f * sigma_f
+        z = (mu - 0.5 * s2) * t + sigma_f * w
+    mx, ex = np.frexp(np.asarray(x0, dtype=float))
+    return _ldexp_exp(mx, ex, z)
+
+
+def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
+    """Return (mean, variance) of dX = -theta X dt + sigma dW from deterministic x0.
+
+    W is standard real Brownian motion. At theta = 0 the variance is sigma^2 t.
+    For theta > 0 the invariant variance is sigma^2 / (2 theta).
+    Euler-Maruyama instead has stationary variance sigma^2 / [theta (2 - theta dt)]
+    when 0 < theta dt < 2.
+    See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
+
+    A negative t raises ValueError. Intermediate steps do not overflow or underflow:
+    the binary exponents of x0, sigma, theta and t are kept apart until the last step.
+    """
+    t = np.asarray(t, dtype=float)
+    if np.any(t < 0):  # the formula would give a negative variance
+        raise ValueError("t must be non-negative")
+    ms, es = math.frexp(sigma)
+    s2, e2 = ms * ms, 2 * es  # sigma^2 = s2 * 2**e2, never formed
+    mt, et = np.frexp(t)
+    et = (et + e2).astype(np.intc)  # exponent of sigma^2 t; C int, as ldexp takes on every platform
+    if theta == 0 and sigma == 0:  # constant path; sigma^2 t would be 0 * inf = nan at t = inf
+        return x0 + np.zeros_like(t), np.zeros_like(t)
+    if theta == 0:
+        with np.errstate(over="ignore", under="ignore"):  # sigma^2 t itself over- or underflows
+            return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
+    with np.errstate(over="ignore", under="ignore"):
+        x = theta * t  # may round to 0 or +-inf; each branch below takes those limits
+    xe = _product_error(theta, t, x)  # theta t = x + xe: at |x| ~ 700 the rounding of x moves exp(x) by 1e-13
+    mx, ex = np.frexp(np.asarray(x0, dtype=float))
+    mean = _ldexp_exp(mx, ex, -x, -xe)
+    if sigma == 0:
+        return mean, np.zeros_like(t)
+    mq, eq = math.frexp(theta)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        # |x| <= 1: sigma^2 t (1 - exp(-2x)) / (2x), with the ratio 1 where theta t is 0
+        psi = np.where(x == 0, 1.0, -np.expm1(-2 * x) / (2 * x))
+        near = np.ldexp(s2 * mt * psi, et)
+        # x > 1: sigma^2 (1 - exp(-2x)) / (2 theta)
+        decay = np.ldexp(s2 * (-0.5 * np.expm1(-2 * x)) / mq, np.intc(e2 - eq))
+        # x < -1 (theta < 0): sigma^2 exp(-2x) (1 - exp(2x)) / (2 |theta|)
+        growth = _ldexp_exp(s2 * (-0.5 * np.expm1(2 * x)) / abs(mq), e2 - eq, -2 * x, -2 * xe)
+    return mean, np.where(np.abs(x) <= 1, near, np.where(x > 0, decay, growth))
+
+
+_LN2_HI = 6.93147180369123816490e-01  # fdlibm split of log 2: k * _LN2_HI is exact for |k| < 2**20
+_LN2_LO = 1.90821492927058770002e-10
+
+
+def _product_error(a: float, b, p):
+    """a b - p for p = fl(a b), exact unless a b is subnormal (Dekker's product on the mantissas).
+
+    The mantissas lie in [0.5, 1), so the split cannot overflow. Zero where p is 0 or not finite.
+    """
+    ma, ea = math.frexp(a)
+    mb, eb = np.frexp(b)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):  # b = inf gives nan here, masked below
+        hi = ma * mb
+        c = 134217729.0 * ma  # 2**27 + 1
+        ah = c - (c - ma)
+        cb = 134217729.0 * mb
+        bh = cb - (cb - mb)
+        lo = ((ah * bh - hi) + ah * (mb - bh) + (ma - ah) * bh) + (ma - ah) * (mb - bh)
+        err = np.ldexp(lo, (eb + ea).astype(np.intc))
+    return np.where(np.isfinite(p) & (p != 0), err, 0.0)
+
+
+def _ldexp_exp(m, e, z, z_lo=0.0):
+    """m * 2**e * exp(z + z_lo) for m, e from frexp, with exp reduced into the binary exponent.
+
+    z_lo is a small correction to z (the rounding error of a product), added after the reduction.
+
+    The clip at |k| = 4400 only acts where the exact result over- or underflows anyway.
+    """
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        k = np.clip(np.nan_to_num(np.round(z / _LN2_HI)), -4400, 4400)
+        r = ((z - k * _LN2_HI) - k * _LN2_LO) + np.where(np.isfinite(z), z_lo, 0.0)
+        scaled = np.ldexp(m + m * np.expm1(r), (e + k).astype(np.intc))  # one rounding of m exp(r), not two
+    return np.where(m == 0, 0.0, scaled)
 
 
 # --- diffusion and transport -------------------------------------------------------------------------
@@ -82,6 +178,44 @@ def heat_sine_mode(x, t, L: float = 1.0, kappa: float = 1.0, mode: int = 1):
     """u_t = kappa u_xx on [0, L], u = 0 at both ends, u(x, 0) = sin(mode pi x / L)."""
     k = mode * np.pi / L
     return np.exp(-kappa * k * k * t) * np.sin(k * np.asarray(x, dtype=float))
+
+
+def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0):
+    """Return (mean, variance) of one real mode of u_t = kappa u_xx + sigma xi on [0, L).
+
+    For unit space-time white noise xi, each L2-orthonormal coordinate has Brownian
+    amplitude sigma: 1/sqrt(L) at n = 0 and sqrt(2/L) times cos or sin(2 pi n x/L)
+    at n >= 1. Its decay rate is theta = kappa (2 pi n/L)^2, and its invariant
+    variance is sigma^2 / (2 theta) for theta > 0. The mean mode has mean a0
+    and variance sigma^2 t. A positive theta outside the normal double range
+    (above 1.8e308 or below 2.2e-308) raises ValueError, even where the moments
+    themselves would be representable.
+
+    On a uniform grid the unpropagated Brownian kick scales as sigma sqrt(dt/dx).
+    On an even grid the Nyquist mode is real only, with basis (-1)^j / sqrt(L).
+    See Da Prato & Zabczyk (2014), ch. 5, doi:10.1017/CBO9781107295513 and
+    Lord, Powell & Shardlow (2014), chs. 8 and 10, doi:10.1017/CBO9781139017329.
+    """
+    if not isinstance(n, (int, np.integer)) or n < 0:
+        raise ValueError("n must be a non-negative integer Fourier index")
+    if not (math.isfinite(L) and L > 0 and math.isfinite(kappa) and kappa >= 0):
+        raise ValueError("L must be positive and kappa non-negative, both finite")
+    if n == 0 or kappa == 0:
+        theta = 0.0  # exact, so a huge n / L cannot turn 0 * inf into nan
+    else:
+        # kappa (2 pi n / L)^2 exactly, rounded once: 2 pi n or k^2 can overflow while the decay rate
+        # is finite (kappa subnormal), and an int n above 1.8e308 cannot become a float
+        # float() first: Fraction of a NumPy integer gave ZeroDivisionError or OverflowError
+        exact = Fraction(float(kappa)) * (Fraction(2 * math.pi) * Fraction(int(n)) / Fraction(float(L))) ** 2
+        try:
+            theta = float(exact)
+        except OverflowError:
+            theta = math.inf
+        if theta < sys.float_info.min:  # subnormal or 0: too few digits, and 0 drops the stationary limit
+            raise ValueError("the decay rate kappa (2 pi n / L)^2 is positive but below the smallest normal double")
+    if not math.isfinite(theta):
+        raise ValueError("the decay rate kappa (2 pi n / L)^2 overflows")
+    return ornstein_uhlenbeck_law(a0, theta, sigma, t)
 
 
 def advection_diffusion_gaussian(x, t, x0: float, sigma0: float, v: float = 0.0, D: float = 0.0):
@@ -124,8 +258,9 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
 
     Both ``f`` and ``g`` are called with NumPy arrays (so vectorized functions such as ``np.cos`` avoid
     overhead), with a ``np.vectorize`` fallback if a scalar-only callable such as ``math.cos`` raises
-    ``TypeError``. The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature,
-    which is exact for polynomials ``g`` up to degree ``2 * nodes - 1`` and approximate for other smooth ``g``.
+    ``TypeError``. The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature
+    (exact for polynomials ``g`` up to degree ``2 * nodes - 1``) and cross-checked against ``2 * nodes``;
+    a ``ValueError`` is raised if the two disagree, prompting the caller to increase ``nodes``.
     Source: Strauss, Partial Differential Equations, ch. 2.
     """
     if not (math.isfinite(c) and c > 0):
@@ -145,12 +280,22 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
     xp = x_arr + c * t_arr
     u = 0.5 * (_eval(f, xm) + _eval(f, xp))
     if g is not None:
-        xi, w = np.polynomial.legendre.leggauss(nodes)
         half = c * t_arr
-        s = x_arr[..., None] + half[..., None] * xi
-        gs = _eval(g, s)
-        integral = half * np.tensordot(gs, w, axes=([-1], [0]))
-        u = u + integral / (2.0 * c)
+
+        def _vel_integral(n: int) -> np.ndarray:
+            xi, w = np.polynomial.legendre.leggauss(n)
+            s = x_arr[..., None] + half[..., None] * xi
+            gs = _eval(g, s)
+            return half * np.tensordot(gs, w, axes=([-1], [0])) / (2.0 * c)
+
+        vel_n = _vel_integral(nodes)
+        vel_2n = _vel_integral(2 * nodes)
+        if not np.allclose(vel_n, vel_2n, rtol=1e-10, atol=1e-12):
+            raise ValueError(
+                f"Gauss-Legendre quadrature with nodes={nodes} did not converge against 2*nodes={2 * nodes}; "
+                "increase nodes for oscillatory or wide-interval g"
+            )
+        u = u + vel_2n
     if scalar:
         return float(u)
     return u
@@ -247,6 +392,80 @@ def driven_damped_oscillator(
     x = x_ic + f_scaled * z.real
     v = omega0 * (u_ic + f_scaled * u_forced.real)
     return x, v
+
+
+def kepler_orbit(t, a: float = 1.0, e: float = 0.0, gm: float = 1.0, t0: float = 0.0):
+    """Exact position and velocity (pos, vel) of a bound planar Kepler orbit at time t.
+
+    Starts at periapsis on the +x-axis at t = t0: r(t0) = (a(1 - e), 0),
+    v(t0) = (0, sqrt(gm (1 + e) / (a (1 - e)))). Solves Kepler's equation
+    M = E - e sin E by Newton's method for eccentricity 0 <= e < 1.
+    Returns (pos, vel) with shape (2,) for scalar t or (*t.shape, 2) for array t.
+    Source: Murray and Dermott, Solar System Dynamics (1999), ch. 2.
+    """
+    if not (math.isfinite(a) and a > 0):
+        raise ValueError(f"semi-major axis a must be positive and finite, not {a}")
+    if not (math.isfinite(e) and 0.0 <= e < 1.0):
+        raise ValueError(f"bound Kepler orbit requires 0 <= e < 1, not {e}")
+    if not (math.isfinite(gm) and gm > 0):
+        raise ValueError(f"gravitational parameter gm must be positive and finite, not {gm}")
+
+    scalar = np.ndim(t) == 0
+    t_arr = np.asarray(t, dtype=float)
+    if t_arr.size == 0:
+        empty = np.empty((*t_arr.shape, 2), dtype=float)
+        return empty, empty.copy()
+
+    n = math.sqrt(gm / a**3)
+    M_raw = n * (t_arr - t0)
+    # Only wrap when |M| > pi so tiny near-periapsis mean anomalies are not lost to M + pi - pi cancellation.
+    M = np.where(np.abs(M_raw) > np.pi, (M_raw + np.pi) % (2.0 * np.pi) - np.pi, M_raw)
+
+    if e == 0.0:
+        E = M.copy()
+    else:
+        if e >= 0.8:
+            # f(E) = E - e sin E - M is convex on [0, pi] with f(pi) >= 0,
+            # so starting at sign(M) * pi guarantees monotone Newton convergence even near periapsis.
+            E = np.where(M == 0.0, 0.0, np.where(M > 0.0, np.pi, -np.pi))
+        else:
+            E = M + e * np.sin(M)
+        for _ in range(50):
+            # E - sin E by its Taylor series for |E| < 1: computed directly it loses about
+            # log10(6 / E^2) digits to cancellation, and that round-off in f/df exceeded the
+            # stopping test below (a Newton limit cycle for e >= 0.99 and |M| ~ 1e-6..1e-3).
+            # Terms through E^25 keep the truncation below 1e-26 relative at |E| = 1.
+            small = np.abs(E) < 1.0
+            e2 = E * E
+            series = 1.0 - e2 / 420.0 * (1.0 - e2 / 506.0)
+            for k in (342.0, 272.0, 210.0, 156.0, 110.0, 72.0, 42.0, 20.0):
+                series = 1.0 - e2 / k * series
+            e_minus_sin = np.where(small, E * e2 / 6.0 * series, E - np.sin(E))
+            f = (1.0 - e) * E + e * e_minus_sin - M
+            df = (1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2
+            dE = f / df
+            E = E - dE
+            if np.all(np.abs(dE) <= 1e-14 * np.abs(E)):
+                break
+        else:
+            raise ValueError(f"Kepler's equation did not converge within 50 Newton iterations for e={e!r}")
+
+    cos_e = np.cos(E)
+    sin_e = np.sin(E)
+    beta = math.sqrt(1.0 - e * e)
+    r = a * ((1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2)
+    factor = math.sqrt(gm * a) / r
+
+    x = a * (cos_e - e)
+    y = a * beta * sin_e
+    vx = -factor * sin_e
+    vy = factor * beta * cos_e
+
+    pos = np.stack([x, y], axis=-1)
+    vel = np.stack([vx, vy], axis=-1)
+    if scalar:
+        return pos.reshape(2), vel.reshape(2)
+    return pos, vel
 
 
 # --- quantum mechanics -------------------------------------------------------------------------------
@@ -396,7 +615,9 @@ REFERENCES = {
     "ising2d_exact": "2D Ising energy, magnetisation, heat capacity by enumeration (L <= 4)",
     "heisenberg_open_chain": "classical Heisenberg open chain, energy per spin",
     "geometric_brownian_motion": "geometric Brownian motion for a given Brownian value W(t)",
+    "ornstein_uhlenbeck_law": "exact Ornstein-Uhlenbeck transition mean and variance",
     "heat_sine_mode": "heat equation sine mode exp(-kappa (n pi / L)^2 t) sin(n pi x / L)",
+    "periodic_heat_mode_law": "exact periodic stochastic heat-mode mean and variance",
     "advection_diffusion_gaussian": "moving, spreading Gaussian",
     "semi_infinite_step": "semi-infinite solid with a temperature step (erfc)",
     "wave_standing_mode": "1D wave equation standing mode sin(n pi x / L) cos(n pi c t / L) on [0, L]",
@@ -405,6 +626,7 @@ REFERENCES = {
     "double_pendulum_energy": "double pendulum total energy",
     "cantilever_tip": "cantilever tip deflection and slope under an end load",
     "driven_damped_oscillator": "driven, damped harmonic oscillator x(t) and x'(t) (underdamped, 0 <= zeta < 1)",
+    "kepler_orbit": "bound planar Kepler orbit position and velocity (0 <= e < 1) via Kepler's equation",
     "infinite_well_energy": "infinite square well levels",
     "barrier_transmission": "square-barrier transmission",
     "tfim_open_ground_energy": "open transverse-field Ising chain ground energy (free fermions)",

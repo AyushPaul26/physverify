@@ -8,16 +8,18 @@ These checks ask whether a result responds to its numerical controls as it shoul
 | `steps.check_tolerance_response` | An adaptive solver's error falls as its tolerance is tightened. | A boundary value frozen during the Runge-Kutta stages, which the error estimate cannot see. |
 | `stochastic.ito.check_ito_integrals` | Generated iterated integrals satisfy exact Itô identities. | A wrong term in the formula for I_ijk. |
 | `operators.check_path` | A built wire or path has the expected segment lengths and closes if it should. | A helper that continues from the wrong vertex. |
+| `operators.check_boundary_normals` | Boundary normals have unit length and point out of the domain. | An inward or unnormalised normal that flips or scales a Neumann or flux condition. |
 
 ```python
 from physverify.steps import check_step_independence, check_tolerance_response
 from physverify.stochastic.ito import check_ito_integrals
-from physverify.operators import check_path
+from physverify.operators import check_boundary_normals, check_path
 
 check_step_independence(lambda dt: msd_at_T(dt), [0.1, 0.05, 0.02])     # or return (value, standard_error)
 check_tolerance_response(lambda tol: max_error(tol), [1e-6, 1e-8, 1e-10, 1e-11], floor=1e-13)
 check_ito_integrals(lambda p: generate(p), (10, 40))                    # generate returns (W, I2, I3)
 check_path(vertices, segment_lengths=1.0, closed=True)
+check_boundary_normals(points, normals, inside=lambda x: geom.inside(x))
 ```
 
 ## Notes

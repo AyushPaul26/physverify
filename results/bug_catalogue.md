@@ -123,7 +123,7 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Flagged by: invariant, mms, patch, reference
 - Outcome of its 6 checks: 5 FAIL, 1 PASS
 - Where it is switched on:
-    - [benchmark/pvbench/problems/pendulum.py:98](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L98): `sign = 1.0 if "coupling_sign" in bugs else -1.0`
+    - [benchmark/pvbench/problems/pendulum.py:103](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L103): `sign = 1.0 if "coupling_sign" in bugs else -1.0`
 
 ## pendulum / mass_matrix_missing_cos
 
@@ -133,7 +133,7 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Flagged by: invariant, mms, patch, reference
 - Outcome of its 6 checks: 5 FAIL, 1 PASS
 - Where it is switched on:
-    - [benchmark/pvbench/problems/pendulum.py:96](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L96): `c = 1.0 if "mass_matrix_missing_cos" in bugs else math.cos(d)`
+    - [benchmark/pvbench/problems/pendulum.py:101](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L101): `c = 1.0 if "mass_matrix_missing_cos" in bugs else math.cos(d)`
 
 ## pendulum / gravity_mass_missing
 
@@ -143,7 +143,7 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Flagged by: invariant, limit, mms, patch, reference
 - Outcome of its 6 checks: 6 FAIL
 - Where it is switched on:
-    - [benchmark/pvbench/problems/pendulum.py:99](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L99): `gravity_mass = m1 if "gravity_mass_missing" in bugs else (m1 + m2)`
+    - [benchmark/pvbench/problems/pendulum.py:105](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L105): `gravity_mass = m1 if "gravity_mass_missing" in bugs else (m1 + m2)`
 
 ## pendulum / rk4_stage4_time
 
@@ -163,7 +163,7 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Flagged by: invariant, mms, patch, reference
 - Outcome of its 6 checks: 5 FAIL, 1 PASS
 - Where it is switched on:
-    - [benchmark/pvbench/problems/pendulum.py:100](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L100): `L_w1 = L2 if "swapped_lengths" in bugs else L1`
+    - [benchmark/pvbench/problems/pendulum.py:106](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L106): `L_w1 = L2 if "swapped_lengths" in bugs else L1`
 
 ## pendulum / small_angle_gravity
 
@@ -173,7 +173,17 @@ Predictions and symptoms were written from reasoning before the checks were run.
 - Flagged by: invariant, mms, patch, reference
 - Outcome of its 6 checks: 5 FAIL, 1 PASS
 - Where it is switched on:
-    - [benchmark/pvbench/problems/pendulum.py:101](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L101): `sin_t2 = t2 if "small_angle_gravity" in bugs else math.sin(t2)`
+    - [benchmark/pvbench/problems/pendulum.py:107](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L107): `sin_t2 = t2 if "small_angle_gravity" in bugs else math.sin(t2)`
+
+## pendulum / centripetal_sign_second
+
+- Change: centripetal coupling term in the second equation has the wrong sign
+- Expected symptom: error plateaus; energy not conserved; small-oscillation frequencies unchanged because quadratic in omega1
+- Predicted to be flagged by: invariant, mms, patch, reference
+- Flagged by: invariant, mms, patch, reference
+- Outcome of its 6 checks: 5 FAIL, 1 PASS
+- Where it is switched on:
+    - [benchmark/pvbench/problems/pendulum.py:104](https://github.com/rcgiri-physics/physverify/blob/main/benchmark/pvbench/problems/pendulum.py#L104): `sign2 = -1.0 if "centripetal_sign_second" in bugs else 1.0`
 
 ## pendulum / euler_instead_of_rk4
 

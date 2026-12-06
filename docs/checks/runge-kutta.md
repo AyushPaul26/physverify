@@ -46,9 +46,13 @@ Codes store explicit tables in several shapes: SciPy's `RK45` keeps `A` as 6 x 5
 
 Some codes store the error weights b - embedded instead (the local error is h * sum e_i k_i). Pass those as `error_weights=`: they must sum to 0, and a set that sums to 1 means the embedded solution was stored where its difference from `b` was needed, so the "error" is a whole step and the step-size controller takes far too small steps (found in one library in 2026).
 
+## Low-storage (2N) methods
+
+`from_low_storage(A, B)` returns the Butcher table (A, b, c) of a method given in Williamson's 2N-storage form, dU_k = A_k dU_{k-1} + h f(u_{k-1}), u_k = u_{k-1} + B_k dU_k. Check it with `check_tableau(*from_low_storage(A, B), claimed=p)`, and compare c with the stage times the code uses for time-dependent terms.
+
 ## IMEX and additive (ARK) pairs
 
-`check_additive([A_E, A_I], [b_E, b_I], [c_E, c_I], claimed=p)` checks the order of the pair, coupling conditions included: b of the root's part times Phi(t) must equal 1/gamma(t) for every rooted tree up to order p with every colouring of its vertices by the parts (Kennedy and Carpenter 2003, Appl. Numer. Math. 44, sec. 2). Checking each part with `check_tableau` misses the mixed trees: two different fourth-order methods on the same nodes have order 4 each and only order 2 as a pair. The message says whether the parts alone or only the coupling fall short. Parts with different nodes c (from `cs`, or from the row sums when `cs` is not given) are reported: the conditions are complete for an autonomous problem, but when each part evaluates f at its own time t + c h further conditions apply, which are not checked.
+`check_additive([A_E, A_I], [b_E, b_I], [c_E, c_I], claimed=p)` checks the order of the pair, coupling conditions included: b of the root's part times Phi(t) must equal 1/gamma(t) for every rooted tree up to order p with every colouring of its vertices by the parts (Kennedy and Carpenter 2003, Appl. Numer. Math. 44, sec. 2). Checking each part with `check_tableau` misses the mixed trees: two different fourth-order methods on the same nodes have order 4 each and only order 2 as a pair. The message says whether the parts alone or only the coupling fall short. Pass `claimed_parts=(p_E, p_I)` when the documentation also claims an order for each part ("third order for the explicit terms"): each part's order and linear order are reported, and a part below its claim fails. Parts with different nodes c (from `cs`, or from the row sums when `cs` is not given) are reported: the conditions are complete for an autonomous problem, but when each part evaluates f at its own time t + c h further conditions apply, which are not checked.
 
 ## Dense output
 

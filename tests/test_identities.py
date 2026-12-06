@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from physverify.checks import FAIL, PASS
+from physverify.checks import FAIL, INCONCLUSIVE, PASS
 from physverify.identities import (
     check_agree,
     check_derivative,
@@ -144,8 +144,95 @@ def test_derivative_check_and_fd():
     f = lambda x: np.exp(-x) * np.sin(3 * x)  # noqa: E731
     df = lambda x: np.exp(-x) * (3 * np.cos(3 * x) - np.sin(3 * x))  # noqa: E731
     assert check_derivative(f, df, [0.0, 0.4, 2.0]).status == PASS
-    assert check_derivative(f, lambda x: df(x) + 1e-3 * np.cos(x), [0.4]).status == FAIL
+    bad = check_derivative(f, lambda x: df(x) + 1e-3 * np.cos(x), [0.4])
+    assert bad.status == FAIL and "wrong derivative" in bad.message
     assert abs(fd_derivative(np.cos, 0.3, order=2) + math.cos(0.3)) < 1e-6
+
+
+def test_check_derivative_step_diagnosis():
+    # Smooth, correct function: verdict is PASS and no extra f evaluations occur
+    calls = 0
+
+    def smooth(x):
+        nonlocal calls
+        calls += 1
+        return math.sin(2.0 * x)
+
+    res_ok = check_derivative(smooth, lambda x: 2.0 * math.cos(2.0 * x), [0.5])
+    assert res_ok.status == PASS
+    assert calls == 4  # one Richardson central-difference call (h and h/2)
+
+    # Wrong analytic derivative: steady disagreement across step sizes -> FAIL
+    res_wrong = check_derivative(smooth, lambda x: 2.0 * math.cos(2.0 * x) + 0.05, [0.5])
+    assert res_wrong.status == FAIL
+    assert "steady" in res_wrong.message and "wrong derivative" in res_wrong.message
+
+    # Small kink near the evaluation point: finite difference is limited by non-smoothness -> INCONCLUSIVE
+    x0 = 0.5
+    h0 = np.cbrt(np.finfo(float).eps) * max(1.0, abs(x0))
+    kink = lambda x: x * x + 0.02 * max(0.0, x - (x0 + 0.4 * h0))  # noqa: E731
+    res_kink = check_derivative(kink, lambda x: 2.0 * x, [x0])
+    assert res_kink.status == INCONCLUSIVE
+    assert "limited by the finite difference" in res_kink.message
+
+    # Noisy function (e.g. solver tolerance / roundoff floor): difference grows as h shrinks -> INCONCLUSIVE
+    noisy = lambda x: math.sin(x) + 1e-8 * math.sin(1e9 * x)  # noqa: E731
+    res_noisy = check_derivative(noisy, math.cos, [0.7])
+    assert res_noisy.status == INCONCLUSIVE
+    assert "limited by the finite difference" in res_noisy.message
+
+    # Ambiguous step variation (neither steady nor >= 2x change): reports cannot tell
+    f_amb = lambda x: x * x + 1.8e-3 * (x - x0) * abs(x - x0) / h0  # noqa: E731
+    res_amb = check_derivative(f_amb, lambda x: 2.0 * x - 1.0e-3, [x0], h=h0)
+    assert res_amb.status == INCONCLUSIVE and "cannot tell" in res_amb.message
+
+
+def test_check_derivative_diagnoses_all_failing_points():
+    # Point x=0 has a larger initial error caused by the kink at 0.04 (clears at smaller h),
+    # while x=1 has a genuine wrong derivative (supplied 103 vs exact 102). Must return FAIL.
+    f = lambda x: x**2 + 100.0 * max(0.0, x - 0.04)  # noqa: E731
+    supplied = {0.0: 0.0, 1.0: 103.0}
+    res = check_derivative(f, lambda x: supplied[x], [0.0, 1.0], h=0.1)
+    assert res.status == FAIL
+    assert "x = 1.0" in res.message
+    assert "wrong derivative" in res.message
+
+
+def test_check_derivative_zero_step_uses_default():
+    # Passing h=0 falls back to the default step rather than dividing by zero.
+    assert fd_derivative(lambda x: x, 0.0, h=0) == pytest.approx(1.0)
+    res = check_derivative(lambda x: x, lambda x: 1.0, [0.0], h=0)
+    assert res.status == PASS
+    bad = check_derivative(lambda x: x, lambda x: 2.0, [0.0], h=0)
+    assert bad.status == FAIL and "wrong derivative" in bad.message
+
+
+def test_check_derivative_roundoff_is_inconclusive():
+    # f(x) = 1e12 + x**2 has exact second derivative 2, but at default h for order=2
+    # float64 rounds 1e12 + h**2 to 1e12 so the stencil cannot resolve f.
+    res = check_derivative(lambda x: 1e12 + x**2, lambda x: 2.0, [0.0], order=2)
+    assert res.status == INCONCLUSIVE
+    assert "roundoff" in res.message
+    assert "wrong derivative" not in res.message
+
+
+def test_check_derivative_vector_roundoff_floor_is_per_component():
+    # Large constant in component 0 must not hide a plainly wrong derivative in component 1.
+    f = lambda x: np.array([1e12, x])  # noqa: E731
+    df = lambda x: np.array([0.0, 2.0])  # noqa: E731
+    res = check_derivative(f, df, [0.0])
+    assert res.status == FAIL
+    assert "wrong derivative" in res.message
+
+
+def test_check_derivative_float32_roundoff_is_inconclusive():
+    # In float32, 1 + h**2 rounds to 1 at the default order=2 step, so the exact
+    # second derivative 2 cannot be resolved and must report INCONCLUSIVE, not FAIL.
+    res = check_derivative(lambda x: np.float32(1.0 + x * x), lambda x: 2.0, [0.0], order=2)
+    assert res.status == INCONCLUSIVE
+    assert "roundoff" in res.message
+    assert "wrong derivative" not in res.message
+
 
 
 def test_margules_activity_derivative():
@@ -219,3 +306,34 @@ def test_vec_convention_tells_row_from_column_stacking():
     assert "F-order" in check_vec_convention(S_col, left, X).message
     assert not check_vec_convention(S_col, left, X, expected="C").ok
     assert check_vec_convention(np.kron(A, np.eye(3)), left, X, expected="C").ok
+
+
+def test_check_derivative_tracks_each_component_across_steps():
+    f = lambda x: np.array([100 * max(0, x - 0.04), x])  # noqa: E731
+    res = check_derivative(f, lambda x: [0, 2], [0], h=0.1)
+    assert res.status == FAIL
+    assert "resolved difference at index (1,)" in res.message
+
+
+def test_check_derivative_step_below_float_spacing():
+    res = check_derivative(lambda x: x - 1e20, lambda x: 1, [1e20], h=1)
+    assert res.status == INCONCLUSIVE
+    assert "step" in res.message and "too small" in res.message
+
+
+def test_check_derivative_collapsed_point_beside_an_ordinary_one_is_inconclusive():
+    res = check_derivative(lambda x: x, lambda x: 1.0, [1e20, 1.0], h=1.0)
+    assert res.status == INCONCLUSIVE
+
+
+def test_check_derivative_preserves_steady_worst_error_fallback():
+    def f(x):
+        g = -6 * (x - np.clip(x, -0.5, 0.5))
+        return [g, x - g]
+
+    assert check_derivative(f, lambda x: [0, 0], [0], h=1).status == FAIL
+
+
+def test_check_derivative_resolves_component_with_nonfinite_neighbor():
+    res = check_derivative(lambda x: [np.nan, x], lambda x: [0, 2], [0], h=0.1)
+    assert res.status == FAIL

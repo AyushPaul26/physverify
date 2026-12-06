@@ -262,3 +262,21 @@ def test_order_with_standard_error_and_gci():
     assert abs(g["order"] - 2) < 1e-12 and abs(g["extrapolated"] - 1.0) < 1e-12
     assert abs(g["gci_fine"] - 1.25 * 0.03 / 1.01 / 3) < 1e-12
     assert gci(1.0, 1.1, 1.05, 2.0)["oscillatory"]
+
+
+def test_growing_error_hint_gives_the_rate():
+    """2026-12 SciML round: a float32 Laplacian (error ~ h^-2) and an FC-Legendre derivative (error ~ 1/h)."""
+    h = [1 / 50, 1 / 100, 1 / 200, 1 / 400]
+    r = check_order(h, [1e-6, 4e-6, 1.6e-5, 6.4e-5], expected=2)
+    assert r.status == "FAIL" and "h^-2.0" in r.message and "finest 4 resolutions" in r.message
+    r = check_order(h + [1 / 800], [1.4e-4, 3.4e-5, 2.4e-5, 6.0e-5, 1.5e-4], expected=4)  # falls, then rises
+    assert "finest 3 resolutions" in r.message and "h^-1.3" in r.message
+    r = check_order(h, [1e-3, 1e-3, 1e-3, 1e-3], expected=2)  # flat: no growth note
+    assert "grows" not in r.message
+
+
+def test_order_near_one_for_high_order_claim_names_grid_convention():
+    r = check_order([1 / 50, 1 / 200, 1 / 800], [2.2e-2, 5.4e-3, 1.3e-3], expected=4)
+    assert r.status == "FAIL" and "x_j = j*L/n" in r.message
+    r = check_order([1 / 50, 1 / 200, 1 / 800], [2.2e-2, 5.4e-3, 1.3e-3], expected=2)
+    assert r.status == "FAIL" and "x_j" not in r.message  # claim below 3: order 1 is the usual bug sign, no note
