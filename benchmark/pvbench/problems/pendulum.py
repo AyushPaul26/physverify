@@ -50,7 +50,7 @@ BUGS = {
         families("mms", "reference", "invariant", "patch"),
         "error plateaus at large angles; small-oscillation frequencies unchanged",
     ),
-    "coriolis_sign_second": BugInfo(
+    "centripetal_sign_second": BugInfo(
         "centripetal coupling term in the second equation has the wrong sign",
         families("mms", "reference", "invariant", "patch"),
         "error plateaus; energy not conserved; small-oscillation frequencies unchanged because quadratic in omega1",
@@ -101,7 +101,7 @@ def rhs_seeded(bugs, p=PARAMS):
         c = 1.0 if "mass_matrix_missing_cos" in bugs else math.cos(d)
         mass = np.array([[(m1 + m2) * L1, m2 * L2 * c], [L1 * math.cos(d), L2]])
         sign = 1.0 if "coupling_sign" in bugs else -1.0
-        sign2 = -1.0 if "coriolis_sign_second" in bugs else 1.0
+        sign2 = -1.0 if "centripetal_sign_second" in bugs else 1.0
         gravity_mass = m1 if "gravity_mass_missing" in bugs else (m1 + m2)
         L_w1 = L2 if "swapped_lengths" in bugs else L1
         sin_t2 = t2 if "small_angle_gravity" in bugs else math.sin(t2)
