@@ -361,12 +361,16 @@ def kepler_orbit(t, a: float = 1.0, e: float = 0.0, gm: float = 1.0, t0: float =
         else:
             E = M + e * np.sin(M)
         for _ in range(50):
-            small = np.abs(E) < 1e-2
-            e_minus_sin = np.where(
-                small,
-                E**3 / 6.0 - E**5 / 120.0 + E**7 / 5040.0 - E**9 / 362880.0,
-                E - np.sin(E),
-            )
+            # E - sin E by its Taylor series for |E| < 1: computed directly it loses about
+            # log10(6 / E^2) digits to cancellation, and that round-off in f/df exceeded the
+            # stopping test below (a Newton limit cycle for e >= 0.99 and |M| ~ 1e-6..1e-3).
+            # Terms through E^25 keep the truncation below 1e-26 relative at |E| = 1.
+            small = np.abs(E) < 1.0
+            e2 = E * E
+            series = 1.0 - e2 / 420.0 * (1.0 - e2 / 506.0)
+            for k in (342.0, 272.0, 210.0, 156.0, 110.0, 72.0, 42.0, 20.0):
+                series = 1.0 - e2 / k * series
+            e_minus_sin = np.where(small, E * e2 / 6.0 * series, E - np.sin(E))
             f = (1.0 - e) * E + e * e_minus_sin - M
             df = (1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2
             dE = f / df
