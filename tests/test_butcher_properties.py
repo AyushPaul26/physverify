@@ -3,6 +3,7 @@
 import math
 
 import numpy as np
+import pytest
 
 from physverify import butcher
 from physverify.butcher import (
@@ -288,3 +289,43 @@ def test_rosenbrock_dense_output_rodas3p():
     assert check_rosenbrock(al, G, b, claimed=3, dense=dense(b, c2, d), claimed_dense=3).status == FAIL
     r = check_rosenbrock(al, G, b, claimed=3, dense=dense(b, c, d)(0.5), claimed_dense=3, thetas=[0.5])
     assert r.status == PASS and "point value" in r.message
+
+
+def _sil3():
+    """Whitaker & Kar (2013), Eq. (6) with a = b = 3/8, c = 1/4, as in jax-cfd and dinosaur."""
+    Aex, Aim = np.zeros((4, 4)), np.zeros((4, 4))
+    for i, r in enumerate([[1 / 3], [1 / 6, 1 / 2], [1 / 2, -1 / 2, 1]]):
+        Aex[i + 1, :len(r)] = r
+    for i, r in enumerate([[1 / 6, 1 / 6], [1 / 3, 0, 1 / 3], [3 / 8, 0, 3 / 8, 1 / 4]]):
+        Aim[i + 1, :len(r)] = r
+    return [Aex, Aim], [np.array([1 / 2, -1 / 2, 1, 0]), np.array([3 / 8, 0, 3 / 8, 1 / 4])]
+
+
+def test_check_additive_part_claims_sil3():
+    from physverify.butcher import check_additive
+    As, bs = _sil3()
+    r = check_additive(As, bs, claimed=2, claimed_parts=(3, 2), label="SIL3")
+    assert r.status == "FAIL" and "part 1 has order 2 (linear order 3), claimed 3" in r.message
+    assert "lambda*y alone would show 3" in r.message
+    r = check_additive(As, bs, claimed=2, claimed_parts=(2, None))
+    assert r.status == "PASS" and "part 2" not in r.message
+    assert check_additive(As, bs, claimed=2, claimed_parts=(2,)).status == "FAIL"  # wrong length
+
+
+def test_from_low_storage_williamson_and_carpenter_kennedy():
+    from physverify.butcher import check_tableau, from_low_storage
+    A, b, c = from_low_storage([0, -5 / 9, -153 / 128], [1 / 3, 15 / 16, 8 / 15])
+    assert np.allclose(c, [0, 1 / 3, 3 / 4]) and check_tableau(A, b, c, claimed=3).status == "PASS"
+    # Carpenter & Kennedy (1994) five-stage fourth-order coefficients, as rationals from the report
+    A, b, c = from_low_storage(
+        [0, -567301805773 / 1357537059087, -2404267990393 / 2016746695238, -3550918686646 / 2091501179385,
+         -1275806237668 / 842570457699],
+        [1432997174477 / 9575080441755, 5161836677717 / 13612068292357, 1720146321549 / 2090206949498,
+         3134564353537 / 4481467310338, 2277821191437 / 14882151754819])
+    assert np.allclose(c, [0, 1432997174477 / 9575080441755, 2526269341429 / 6820363962896,
+                           2006345519317 / 3224310063776, 2802321613138 / 2924317926251])
+    assert check_tableau(A, b, c, claimed=4).status == "PASS"
+    A, b, c = from_low_storage([0, -5 / 9, -153 / 128], [1 / 3, 15 / 16, 0.5])  # a mistyped weight loses order 3
+    assert check_tableau(A, b, c, claimed=3).status == "FAIL"
+    with pytest.raises(ValueError):
+        from_low_storage([0, 1], [1])

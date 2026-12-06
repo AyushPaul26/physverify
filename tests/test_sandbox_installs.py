@@ -213,3 +213,42 @@ def test_runner_reports_files_written_into_the_repository(tmp_path):
     before = r.snapshot(root)
     (root / "pkg" / "cache.npy").write_bytes(b"0")
     assert r.written(before, r.snapshot(root)) == ["pkg/cache.npy"]
+
+
+def test_runner_puts_repository_on_import_path(tmp_path):
+    import subprocess
+    import sys
+    r = _runner()
+    (tmp_path / "pkg_root").mkdir()
+    (tmp_path / "pkg_root" / "__init__.py").write_text("X = 1\n")
+    assert r.import_roots(tmp_path) == [tmp_path]
+    (tmp_path / "src" / "pkg_src").mkdir(parents=True)
+    (tmp_path / "src" / "pkg_src" / "__init__.py").write_text("Y = 2\n")
+    assert r.import_roots(tmp_path) == [tmp_path, tmp_path / "src"]
+    env = r.with_import_roots({**__import__("os").environ, "PYTHONPATH": "/deps"}, r.import_roots(tmp_path))
+    assert env["PYTHONPATH"].split(__import__("os").pathsep)[0] == "/deps"  # deps first, repository after
+    out = subprocess.run([sys.executable, "-c", "import pkg_root, pkg_src; print(pkg_root.X + pkg_src.Y)"],
+                         env=env, capture_output=True, text=True, cwd=tmp_path.parent)
+    assert out.stdout.strip() == "3"
+
+
+def test_run_read_only_repo_puts_repository_on_path(monkeypatch, tmp_path):
+    sb, calls = _load(monkeypatch, tmp_path)
+    (tmp_path / "repos" / "X1" / "src").mkdir(parents=True)
+    (tmp_path / "deps" / "X1" / "lib" / "python3.13" / "site-packages").mkdir(parents=True)
+    script = tmp_path / "a.py"
+    script.write_text("print(1)\n")
+    sb.main(["run", "--read-only-repo", "X1", str(script)])
+    paths = [a for a in calls[0] if a.startswith("PYTHONPATH=")]
+    assert paths == ["PYTHONPATH=/deps:/deps/lib/python3.13/site-packages:/repo:/repo/src"]
+    assert "LD_LIBRARY_PATH=/deps/lib" in calls[0]
+
+
+def test_sandbox_sdist_hint():
+    spec = importlib.util.spec_from_file_location("pv_sandbox_sdist", ROOT / "sandbox" / "sandbox.py")
+    sb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sb)
+    out = "ERROR: Could not find a version that satisfies the requirement phiml\nERROR: No matching distribution found for phiml\n"
+    assert "phiml" in sb.sdist_hint(out, source=False) and "--source" in sb.sdist_hint(out, source=False)
+    assert sb.sdist_hint(out, source=True) == ""
+    assert sb.sdist_hint("ERROR: ResolutionImpossible", source=False) == ""

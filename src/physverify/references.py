@@ -7,6 +7,8 @@ results/corpus/SUMMARY.md). All are numpy-only and vectorised where that is natu
 from __future__ import annotations
 
 import math
+import sys
+from fractions import Fraction
 
 import numpy as np
 
@@ -75,6 +77,85 @@ def geometric_brownian_motion(t, w, x0: float = 1.0, mu: float = 0.0, sigma: flo
     return x0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * np.asarray(w))
 
 
+def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
+    """Return (mean, variance) of dX = -theta X dt + sigma dW from deterministic x0.
+
+    W is standard real Brownian motion. At theta = 0 the variance is sigma^2 t.
+    For theta > 0 the invariant variance is sigma^2 / (2 theta).
+    Euler-Maruyama instead has stationary variance sigma^2 / [theta (2 - theta dt)]
+    when 0 < theta dt < 2.
+    See Lord, Powell & Shardlow (2014), ch. 8, doi:10.1017/CBO9781139017329.
+
+    A negative t raises ValueError. Intermediate steps do not overflow or underflow:
+    the binary exponents of x0, sigma, theta and t are kept apart until the last step.
+    """
+    t = np.asarray(t, dtype=float)
+    if np.any(t < 0):  # the formula would give a negative variance
+        raise ValueError("t must be non-negative")
+    ms, es = math.frexp(sigma)
+    s2, e2 = ms * ms, 2 * es  # sigma^2 = s2 * 2**e2, never formed
+    mt, et = np.frexp(t)
+    et = (et + e2).astype(np.intc)  # exponent of sigma^2 t; C int, as ldexp takes on every platform
+    if theta == 0 and sigma == 0:  # constant path; sigma^2 t would be 0 * inf = nan at t = inf
+        return x0 + np.zeros_like(t), np.zeros_like(t)
+    if theta == 0:
+        with np.errstate(over="ignore", under="ignore"):  # sigma^2 t itself over- or underflows
+            return x0 + np.zeros_like(t), np.ldexp(s2 * mt, et)
+    with np.errstate(over="ignore", under="ignore"):
+        x = theta * t  # may round to 0 or +-inf; each branch below takes those limits
+    xe = _product_error(theta, t, x)  # theta t = x + xe: at |x| ~ 700 the rounding of x moves exp(x) by 1e-13
+    mx, ex = np.frexp(np.asarray(x0, dtype=float))
+    mean = _ldexp_exp(mx, ex, -x, -xe)
+    if sigma == 0:
+        return mean, np.zeros_like(t)
+    mq, eq = math.frexp(theta)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+        # |x| <= 1: sigma^2 t (1 - exp(-2x)) / (2x), with the ratio 1 where theta t is 0
+        psi = np.where(x == 0, 1.0, -np.expm1(-2 * x) / (2 * x))
+        near = np.ldexp(s2 * mt * psi, et)
+        # x > 1: sigma^2 (1 - exp(-2x)) / (2 theta)
+        decay = np.ldexp(s2 * (-0.5 * np.expm1(-2 * x)) / mq, np.intc(e2 - eq))
+        # x < -1 (theta < 0): sigma^2 exp(-2x) (1 - exp(2x)) / (2 |theta|)
+        growth = _ldexp_exp(s2 * (-0.5 * np.expm1(2 * x)) / abs(mq), e2 - eq, -2 * x, -2 * xe)
+    return mean, np.where(np.abs(x) <= 1, near, np.where(x > 0, decay, growth))
+
+
+_LN2_HI = 6.93147180369123816490e-01  # fdlibm split of log 2: k * _LN2_HI is exact for |k| < 2**20
+_LN2_LO = 1.90821492927058770002e-10
+
+
+def _product_error(a: float, b, p):
+    """a b - p for p = fl(a b), exact unless a b is subnormal (Dekker's product on the mantissas).
+
+    The mantissas lie in [0.5, 1), so the split cannot overflow. Zero where p is 0 or not finite.
+    """
+    ma, ea = math.frexp(a)
+    mb, eb = np.frexp(b)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):  # b = inf gives nan here, masked below
+        hi = ma * mb
+        c = 134217729.0 * ma  # 2**27 + 1
+        ah = c - (c - ma)
+        cb = 134217729.0 * mb
+        bh = cb - (cb - mb)
+        lo = ((ah * bh - hi) + ah * (mb - bh) + (ma - ah) * bh) + (ma - ah) * (mb - bh)
+        err = np.ldexp(lo, (eb + ea).astype(np.intc))
+    return np.where(np.isfinite(p) & (p != 0), err, 0.0)
+
+
+def _ldexp_exp(m, e, z, z_lo=0.0):
+    """m * 2**e * exp(z + z_lo) for m, e from frexp, with exp reduced into the binary exponent.
+
+    z_lo is a small correction to z (the rounding error of a product), added after the reduction.
+
+    The clip at |k| = 4400 only acts where the exact result over- or underflows anyway.
+    """
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        k = np.clip(np.nan_to_num(np.round(z / _LN2_HI)), -4400, 4400)
+        r = ((z - k * _LN2_HI) - k * _LN2_LO) + np.where(np.isfinite(z), z_lo, 0.0)
+        scaled = np.ldexp(m + m * np.expm1(r), (e + k).astype(np.intc))  # one rounding of m exp(r), not two
+    return np.where(m == 0, 0.0, scaled)
+
+
 # --- diffusion and transport -------------------------------------------------------------------------
 
 
@@ -82,6 +163,44 @@ def heat_sine_mode(x, t, L: float = 1.0, kappa: float = 1.0, mode: int = 1):
     """u_t = kappa u_xx on [0, L], u = 0 at both ends, u(x, 0) = sin(mode pi x / L)."""
     k = mode * np.pi / L
     return np.exp(-kappa * k * k * t) * np.sin(k * np.asarray(x, dtype=float))
+
+
+def periodic_heat_mode_law(n: int, L: float, kappa: float, sigma: float, t, a0=0):
+    """Return (mean, variance) of one real mode of u_t = kappa u_xx + sigma xi on [0, L).
+
+    For unit space-time white noise xi, each L2-orthonormal coordinate has Brownian
+    amplitude sigma: 1/sqrt(L) at n = 0 and sqrt(2/L) times cos or sin(2 pi n x/L)
+    at n >= 1. Its decay rate is theta = kappa (2 pi n/L)^2, and its invariant
+    variance is sigma^2 / (2 theta) for theta > 0. The mean mode has mean a0
+    and variance sigma^2 t. A positive theta outside the normal double range
+    (above 1.8e308 or below 2.2e-308) raises ValueError, even where the moments
+    themselves would be representable.
+
+    On a uniform grid the unpropagated Brownian kick scales as sigma sqrt(dt/dx).
+    On an even grid the Nyquist mode is real only, with basis (-1)^j / sqrt(L).
+    See Da Prato & Zabczyk (2014), ch. 5, doi:10.1017/CBO9781107295513 and
+    Lord, Powell & Shardlow (2014), chs. 8 and 10, doi:10.1017/CBO9781139017329.
+    """
+    if not isinstance(n, (int, np.integer)) or n < 0:
+        raise ValueError("n must be a non-negative integer Fourier index")
+    if not (math.isfinite(L) and L > 0 and math.isfinite(kappa) and kappa >= 0):
+        raise ValueError("L must be positive and kappa non-negative, both finite")
+    if n == 0 or kappa == 0:
+        theta = 0.0  # exact, so a huge n / L cannot turn 0 * inf into nan
+    else:
+        # kappa (2 pi n / L)^2 exactly, rounded once: 2 pi n or k^2 can overflow while the decay rate
+        # is finite (kappa subnormal), and an int n above 1.8e308 cannot become a float
+        # float() first: Fraction of a NumPy integer gave ZeroDivisionError or OverflowError
+        exact = Fraction(float(kappa)) * (Fraction(2 * math.pi) * Fraction(int(n)) / Fraction(float(L))) ** 2
+        try:
+            theta = float(exact)
+        except OverflowError:
+            theta = math.inf
+        if theta < sys.float_info.min:  # subnormal or 0: too few digits, and 0 drops the stationary limit
+            raise ValueError("the decay rate kappa (2 pi n / L)^2 is positive but below the smallest normal double")
+    if not math.isfinite(theta):
+        raise ValueError("the decay rate kappa (2 pi n / L)^2 overflows")
+    return ornstein_uhlenbeck_law(a0, theta, sigma, t)
 
 
 def advection_diffusion_gaussian(x, t, x0: float, sigma0: float, v: float = 0.0, D: float = 0.0):
@@ -337,7 +456,9 @@ REFERENCES = {
     "ising2d_exact": "2D Ising energy, magnetisation, heat capacity by enumeration (L <= 4)",
     "heisenberg_open_chain": "classical Heisenberg open chain, energy per spin",
     "geometric_brownian_motion": "geometric Brownian motion for a given Brownian value W(t)",
+    "ornstein_uhlenbeck_law": "exact Ornstein-Uhlenbeck transition mean and variance",
     "heat_sine_mode": "heat equation sine mode exp(-kappa (n pi / L)^2 t) sin(n pi x / L)",
+    "periodic_heat_mode_law": "exact periodic stochastic heat-mode mean and variance",
     "advection_diffusion_gaussian": "moving, spreading Gaussian",
     "semi_infinite_step": "semi-infinite solid with a temperature step (erfc)",
     "double_pendulum_acc": "double pendulum angular accelerations (th1, w1, th2, w2 order)",
