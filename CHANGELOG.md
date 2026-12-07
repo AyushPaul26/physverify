@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-07)
 
-From testing six SciML and PDE repositories with 0.10.0 (2026-12-04).
+A residual audit for PDE solvers and physics-informed networks, `butcher.from_low_storage`, boundary-normal checks, per-part IMEX order claims and clearer `check_order` and `check_derivative` messages; five exact references from contributors (Ornstein-Uhlenbeck, geometric Brownian motion, Kepler orbit, driven damped oscillator, 1D wave equation). `physverify mcp` and the six opt-in `scan --run` probes, deprecated in 0.10.0, are removed (see Removed below).
+
+From testing six SciML and PDE repositories with 0.10.0 (2026-12-04), and from contributors.
 
 - **Residual audit** (`physverify.residual.check_residual` and `residual_audit`): a PDE, boundary or initial condition evaluated at a known exact solution must vanish to round-off, relative to the size of the equation's terms. Backend-neutral (NumPy arrays or PyTorch, JAX, TensorFlow tensors), float32 recognised, and an optional `control` residual at a wrong solution that must not vanish. Done by hand in the round for five PINA problems and twelve deepxde examples.
 - **Docs:** `docs/pitfalls.md` explains importing one module of a package whose `__init__` pulls in everything, and the set-up a skipped `__init__` may have done (tensorly's backend in neuraloperator).
