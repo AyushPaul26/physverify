@@ -99,6 +99,30 @@ Output:
 
 If the code has no source-term hook, see [A code with no source-term hook](#a-code-with-no-source-term-hook). Check the heat budget too (insulated walls must not leak): [Conserved quantities and budgets](checks/conservation.md).
 
+## Check a blackbody spectrum with units
+
+Integrate the frequency form of Planck's law over frequency, then multiply by
+π sr to get the emitted flux per surface area. Check it against the
+Stefan–Boltzmann value σT⁴ rather than another numerical integration. This
+example uses [NIST's Planck-law conventions](https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote910-8.pdf#page=33)
+and the SI constants in `physverify.constants`. Install the optional units
+dependency with `pip install "physverify[units]"`.
+
+```python
+--8<-- "docs/examples/planck_flux.py"
+```
+
+Output:
+
+```text
+--8<-- "docs/examples/output/planck_flux.txt"
+```
+
+Substituting λ = c/ν in the wavelength spectrum does not make it a density per
+hertz. Either integrate that spectrum over increasing wavelength or multiply
+it by |dλ/dν| = c/ν² before integrating over frequency. Keeping the units
+lets `compare_quantities` catch this mistake before comparing the numbers.
+
 ## An inference code (fits, posteriors, error bars)
 
 An interval with a stated level should contain the truth that often. Simulate data from a known truth many times, ask the code for its interval each time, and count. Draw the truth from the prior the analysis assumes; for a frequentist interval a fixed truth works too. The second fit below assumes unit noise when the noise is 0.3, so its intervals are far too wide; the coverage is 100% instead of 68%.

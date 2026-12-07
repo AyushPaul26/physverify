@@ -1,0 +1,2 @@
+per-frequency spectrum: PASS (459.30 W/m^2)
+per-wavelength spectrum integrated over frequency: FAIL (different dimensions)
