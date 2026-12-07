@@ -12,7 +12,7 @@ from .order import (
 )
 from .studies import invariant_study, ode_checks, patch_study, reference_study
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 
 __all__ = [
     "Check",

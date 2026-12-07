@@ -15,7 +15,7 @@ physverify demo
 **Run it on every push:** add the [GitHub Action](ci.md) to your workflow; a failed check fails the job.
 
 ```yaml
-      - uses: rcgiri-physics/physverify@v0.10.0
+      - uses: rcgiri-physics/physverify@v0.11.0
         with:
           specs: tests/verify_*.py
 ```
@@ -57,7 +57,7 @@ Each check reports **PASS**, **FAIL**, **EXACT** (reproduced to round-off), **IN
 
 ![Of 119 claims checked on repositories tested clean: 40 changed a result, 51 were real but minor, 10 were wrong, 18 stayed open](images/claim-outcomes.svg)
 
-- **Seeded bugs:** of 37 bugs added one at a time to five small solvers, it caught all 37 (two of them only after checks were added for those two), with no false alarms on the bug-free versions. The bugs and the checks were written by the same person, so this shows the tool works as designed; it is not a promise about other code.
+- **Seeded bugs:** of 38 bugs added one at a time to five small solvers, it caught all 38 (two of them only after checks were added for those two), with no false alarms on the bug-free versions. 37 of the bugs and all the checks were written by the same person (one bug came from an outside contributor), so this mostly shows the tool works as designed; it is not a promise about other code.
 - **Public repositories:** it was tried on more than 500 public physics repositories in a locked-down container and found confirmed bugs in some of them; see [Results on real code](results.md).
 
 ## Where to go next
@@ -71,4 +71,4 @@ Each check reports **PASS**, **FAIL**, **EXACT** (reproduced to round-off), **IN
 
 If physverify helps your work, please cite it: [doi:10.5281/zenodo.23534512](https://doi.org/10.5281/zenodo.23534512) (all versions; each release also has its own DOI on Zenodo).
 
-physverify is actively evolving (version 0.10.0), welcoming contributions and test cases from the computational physics community. Status: under active development and maintenance, tested on a growing corpus of public physics codes; releases come at milestones. See [how to help](https://github.com/rcgiri-physics/physverify/blob/main/CONTRIBUTING.md) and [GitHub issues](https://github.com/rcgiri-physics/physverify/issues).
+physverify is actively evolving (version 0.11.0), welcoming contributions and test cases from the computational physics community. Status: under active development and maintenance, tested on a growing corpus of public physics codes; releases come at milestones. See [how to help](https://github.com/rcgiri-physics/physverify/blob/main/CONTRIBUTING.md) and [GitHub issues](https://github.com/rcgiri-physics/physverify/issues).

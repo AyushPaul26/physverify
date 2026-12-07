@@ -152,3 +152,10 @@ def test_ignored_is_not_a_directive_and_a_trailing_reason_is_allowed(tmp_path):
     assert apply_ignores(scan(root)[0], root)[1] == 0
     root = _project(tmp_path, CODE.replace("return np.NaN + y", "return np.NaN + y  # pv: ignore[PV401] legacy"))
     assert _rules(apply_ignores(scan(root)[0], root)[0]) == ["PV502"]
+
+
+def test_a_retired_rule_id_is_reported_as_retired_not_unknown():
+    from physverify.suppress import parse_ignores
+
+    _, problems = parse_ignores("# pv: ignore[PV901]")
+    assert len(problems) == 1 and "retired in 0.11.0" in problems[0] and "unknown" not in problems[0]

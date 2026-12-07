@@ -12,7 +12,7 @@ from physverify.stochastic.stats import t_critical
 
 
 def test_stale_solver_is_reloaded(tmp_path):
-    """The MCP server loads specs repeatedly in one process; an edited solver must be seen."""
+    """A long-running process loads specs repeatedly; an edited solver must be seen."""
     solver = tmp_path / "pv_tmp_solver.py"
     solver.write_text("VALUE = 1\n")
     (tmp_path / "verify_tmp.py").write_text(

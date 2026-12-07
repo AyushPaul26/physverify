@@ -6,7 +6,7 @@
 
 A simulation can run, give plausible numbers and still be wrong: a sign slip, a missing factor of 2, one coefficient copied with a digit dropped. Comparing with one stored answer rarely shows it, because nobody knows the exact answer for a real simulation. The mathematics still predicts things you can test: the error must shrink at the method's order, a manufactured solution must come back, an insulated domain must keep its heat, a Runge–Kutta table must satisfy its order conditions. physverify runs those tests and says in plain words what was tested and what came out: PASS, FAIL, EXACT or INCONCLUSIVE, with the numbers.
 
-Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. [qmat](https://github.com/Parallel-in-Time/qmat) and exponax-spde run its checks in their own tests. Current release: 0.10.0 (v0.10.0); actively developed, feedback welcome.
+Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. [qmat](https://github.com/Parallel-in-Time/qmat) and exponax-spde run its checks in their own tests. Current release: 0.11.0 (v0.11.0); actively developed, feedback welcome.
 
 ## Try it
 
@@ -70,7 +70,7 @@ Change the last row of `A` to `[0, 0, 0.9, 0]` and the verdict is FAIL: the tabl
 **On every push.** A failed check fails the job, like a broken unit test ([CI guide](https://rcgiri-physics.github.io/physverify/ci/)):
 
 ```yaml
-      - uses: rcgiri-physics/physverify@v0.10.0
+      - uses: rcgiri-physics/physverify@v0.11.0
         with:
           specs: tests/verify_*.py
 ```
@@ -117,7 +117,7 @@ These show that the defects were real; they are not a bug rate for physics code.
 
 ## How well it works
 
-- **Seeded bugs:** of 37 bugs added one at a time to five small solvers, the checks flagged all 37 (two of them only after checks were added for those two; plain "compare with one answer" tests: 27), with no false alarms. The same person wrote the bugs and the checks, so this shows the tool works as designed, not how it does on other code. `python scripts/reproduce_all.py` regenerates the tables.
+- **Seeded bugs:** of 38 bugs added one at a time to five small solvers, the checks flagged all 38 (two of them only after checks were added for those two; plain "compare with one answer" tests: 28), with no false alarms. 37 of the bugs and all the checks were written by the same person (one bug came from an outside contributor), so this mostly shows the tool works as designed, not how it does on other code. `python scripts/reproduce_all.py` regenerates the tables.
 - **AI review claims on 100 repositories (2026-11):** five AI reviewers reviewed 100 public physics repositories. On the 50 that earlier testing had found clean, 119 review claims were each checked by a run: 40 changed a result, 51 were real but minor, 10 were wrong and 18 could not be settled. Counts hold for this sample only; the labels come from two automated checkers following written rules ([preprint, doi:10.5281/zenodo.24224433](https://doi.org/10.5281/zenodo.24224433)).
 - **Earlier testing of public repositories (October 2026):** of the first 74 defects reported to authors, 14 were found by a physverify check as such, 11 by running the code at all, and the rest by each repository's test script or by reading ([ledger](https://github.com/rcgiri-physics/physverify/blob/main/results/corpus/LEDGER.md), [results](https://rcgiri-physics.github.io/physverify/results/)).
 
@@ -140,4 +140,3 @@ Feedback is the most useful contribution: try physverify on a solver you know an
 
 To cite, use [doi:10.5281/zenodo.23534512](https://doi.org/10.5281/zenodo.23534512) or [CITATION.cff](https://github.com/rcgiri-physics/physverify/blob/main/CITATION.cff). Changes: [CHANGELOG.md](https://github.com/rcgiri-physics/physverify/blob/main/CHANGELOG.md); plans: [ROADMAP.md](https://github.com/rcgiri-physics/physverify/blob/main/ROADMAP.md). The methods are standard and other tools do parts of this, some better (NodePy for Runge–Kutta analysis, MASA for manufactured solutions); see [related work and credits](https://rcgiri-physics.github.io/physverify/related-work/). MIT licence, copyright (c) 2026 Ram Chandra Giri.
 
-<!-- mcp-name: io.github.rcgiri-physics/physverify -->

@@ -19,8 +19,6 @@ def test_versions_agree():
     readme = _read("README.md")
     assert f"(v{v})" in readme and f"physverify@v{v}" in readme, "update the version in README.md"
     assert f"physverify@v{v}" in _read("docs/index.md"), "update the action version in docs/index.md"
-    # packaging/mcp-registry/server.json is left out: the registry is no longer published from 0.10.0 (the MCP
-    # server is deprecated, #123), so it stays at 0.9.1 until it is removed in 0.11.0
     for name in ("docs/ci.md",):
         assert set(re.findall(r'@v(\d+\.\d+\.\d+)|"version": "(\d+\.\d+\.\d+)"|rev: v(\d+\.\d+\.\d+)', _read(name))) <= {
             (v, "", ""), ("", v, ""), ("", "", v)}, f"update the version in {name}"

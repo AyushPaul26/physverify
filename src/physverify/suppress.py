@@ -56,7 +56,7 @@ def parse_ignores(comment: str) -> tuple[list, list[str]]:
     Each directive is None (every rule) or a set of rule IDs. A rule list without its closing bracket
     (`# pv: ignore[PV4O1`) used to be read as a bare `# pv: ignore` and hid every rule; it is now reported and
     hides nothing. Unknown rule IDs are reported too (they can hide nothing)."""
-    from .rules import RULES
+    from .rules import RETIRED, RULES
 
     directives: list = []
     problems: list[str] = []
@@ -68,7 +68,12 @@ def parse_ignores(comment: str) -> tuple[list, list[str]]:
                 problems.append(f"malformed rule list in {comment.strip()!r}: write # pv: ignore[PV401,PV502]")
                 continue
             rules = {r.strip().upper() for r in listed.group(1).split(",") if r.strip()}
-            unknown = sorted(r for r in rules if r not in RULES)
+            retired = sorted(r for r in rules if r in RETIRED)
+            if retired:
+                problems.append(f"rule ID{'s' if len(retired) > 1 else ''} {', '.join(retired)} in {comment.strip()!r}"
+                                f" {'were' if len(retired) > 1 else 'was'} retired in {RETIRED[retired[0]]}; it hides nothing"
+                                " and can be deleted")
+            unknown = sorted(r for r in rules if r not in RULES and r not in RETIRED)
             if unknown:
                 problems.append(f"unknown rule ID{'s' if len(unknown) > 1 else ''} {', '.join(unknown)} in"
                                 f" {comment.strip()!r} (see docs/scan-rules.md)")

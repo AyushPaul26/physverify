@@ -104,15 +104,15 @@ def test_loading_a_spec_leaves_sys_modules_and_sys_path_as_they_were(folders):
 
 
 def test_an_edit_between_two_loads_is_seen(folders):
-    """A long-running process (the MCP server, the hook) must check the solver as it is now."""
+    """A long-running process (a pytest session, a notebook) must check the solver as it is now."""
     assert [run_check(c).status for c in load_spec(spec(folders, "good"))] == ["PASS", "PASS"]
     (folders / "good" / "helper.py").write_text("VALUE = 2\n")
     assert [run_check(c).status for c in load_spec(spec(folders, "good"))] == ["FAIL", "FAIL"]
 
 
-@pytest.mark.parametrize("runner", [run_specs, run_specs_isolated], ids=["hook", "mcp"])
+@pytest.mark.parametrize("runner", [run_specs, run_specs_isolated], ids=["hook", "isolated"])
 @pytest.mark.parametrize("names", [("good", "bad"), ("bad", "good")])
-def test_run_specs_used_by_the_hook_and_the_mcp_server(folders, names, runner):
+def test_run_specs_used_by_the_hook_and_by_mutate(folders, names, runner):
     report = runner([spec(folders, n) for n in names])
     assert not report["load_errors"]
     by_folder = {n: [c["status"] for c in report["checks"]][2 * i:2 * i + 2] for i, n in enumerate(names)}
