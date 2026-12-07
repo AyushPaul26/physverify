@@ -133,7 +133,7 @@ For 2D Ising samplers there are ready-made checks against Onsager's and Kaufman'
 
 ## A hand-written gradient or adjoint
 
-Check an analytic gradient or adjoint sensitivity directly against central finite differences with [`check_derivative`](reference/index.md#physverify.identities.check_derivative):
+Check a scalar derivative, or check a multi-dimensional analytic gradient or adjoint sensitivity along one or a few directions, against central finite differences with [`check_derivative`](reference/index.md#physverify.identities.check_derivative):
 
 ```python
 --8<-- "docs/examples/check_derivative.py"
@@ -145,7 +145,17 @@ Output:
 --8<-- "docs/examples/output/check_derivative.txt"
 ```
 
-Pick test points inside smooth regions of the domain, well away from pair cutoffs, switching functions, or piecewise kinks where the derivative jumps and finite differences straddle the corner. Leave the default `h=None` unless the function varies on a much smaller or larger scale than 1, in which case choose `h` small enough that truncation error stays below `rtol` without drowning in round-off (roughly $\varepsilon^{1/3}$ of the characteristic length scale for central differences). If changing `h` shifts the disagreement noticeably, either `h` is too large for the local curvature or the finite difference is crossing a kink or discontinuity; if the discrepancy stays constant across smaller step sizes, first check whether floating-point round-off limits the finite difference (in which case `check_derivative` reports `INCONCLUSIVE`, e.g. when `f(x)` cancels to zero at `x +/- h`) before concluding the analytic gradient has a bug.
+`check_derivative` expects **scalar** points (passing a NumPy vector point raises `TypeError`). For vector-valued inputs, test the directional derivative along one or a few unit or random directions $d$ — checking $s \mapsto E(x_0 + s\,d)$ against $s \mapsto \nabla E(x_0 + s\,d) \cdot d$ at scalar offsets $s$:
+
+```python
+check_derivative(
+    lambda s: energy(x0 + s * d),
+    lambda s: float(np.dot(grad_energy(x0 + s * d), d)),
+    [0.0, 0.25, -0.5],
+)
+```
+
+Pick test points inside smooth regions of the domain, well away from pair cutoffs, switching functions, or piecewise kinks where the derivative jumps and finite differences straddle the corner. Leave the default `h=None` unless the function varies on a much smaller or larger scale than 1, in which case choose `h` small enough that truncation error stays below `rtol` without drowning in round-off (roughly $\varepsilon^{1/3}$ of the characteristic length scale for central differences). If changing `h` shifts the disagreement noticeably, either `h` is too large for the local curvature or the finite difference is crossing a kink or discontinuity; if the discrepancy stays constant across smaller step sizes, first check whether floating-point round-off limits the finite difference (as a heuristic, `check_derivative` reports `INCONCLUSIVE` when round-off appears to swamp the step, for example on `f(x) = 1e20 + x` at `x = 1` with the default step) before concluding the analytic gradient has a bug.
 
 ## A slow code
 
