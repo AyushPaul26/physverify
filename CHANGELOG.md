@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **`order.brownian_paths(ns, t_end, paths, ref_factor=16, dim=None, rng=None)`** (#182, contributed by Mazen-alshryfy; closes #147). For a strong-order study, draws fresh Brownian increments for each step count on a fine grid and sums them onto the coarse grid, so the scheme and its reference share a path within one step count while the step counts stay independent, as `check_order_mc` assumes.
+- **Docs: gradient recipe** (#175, contributed by Mazen-alshryfy; closes #158). `docs/recipes.md` shows how to check a gradient or adjoint against finite differences with `check_derivative`, with a runnable example.
+- **Docs: library settings that change the measured order** (#176, contributed by Mazen-alshryfy; closes #149). `docs/pitfalls.md` lists FiPy, scikit-fem and QuTiP settings that make a correct solver show a different order.
+
 ## 0.11.0 (2026-12-07)
 
 A residual audit for PDE solvers and physics-informed networks, `butcher.from_low_storage`, boundary-normal checks, per-part IMEX order claims and clearer `check_order` and `check_derivative` messages; five exact references from contributors (Ornstein-Uhlenbeck, geometric Brownian motion, Kepler orbit, driven damped oscillator, 1D wave equation). `physverify mcp` and the six opt-in `scan --run` probes, deprecated in 0.10.0, are removed (see Removed below).

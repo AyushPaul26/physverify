@@ -139,7 +139,7 @@ Strongest for ODE time integration; PDE checks cover selected cases so far (the 
 Thanks to everyone who has contributed a pull request:
 
 - [@techkayacodes](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3Atechkayacodes): driven damped oscillator reference, `check_derivative` step-size diagnosis, `check_order` plateau message
-- [@Mazen-alshryfy](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3AMazen-alshryfy): Kepler orbit and 1D wave references, a seeded bug for the benchmark
+- [@Mazen-alshryfy](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3AMazen-alshryfy): Kepler orbit and 1D wave references, `brownian_paths`, a seeded bug for the benchmark, docs recipes and pitfalls
 - [@GVourvachakis](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3AGVourvachakis): Ornstein–Uhlenbeck and stochastic heat-mode references
 - [@Tejaa11](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3ATejaa11): geometric Brownian motion reference
 - [@hasan2733](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3Ahasan2733): overflow and underflow fix in the geometric Brownian motion reference
