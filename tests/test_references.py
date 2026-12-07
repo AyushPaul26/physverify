@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from physverify import references as R
-from physverify.order import check_order_mc
+from physverify.order import check_order, check_order_mc
 from physverify.references import zernike_osa
 
 
@@ -872,7 +872,6 @@ def test_burgers_front_residual_shrinks_at_second_order():
     # u_t + u u_x = nu u_xx holds exactly; central differences in x and t leave an O(h^2) residual.
     c, a, nu, x, t = 1.3, 0.7, 0.3, 0.2, 0.35
     u = lambda x, t: R.burgers_travelling_front(x, t, c, a, nu)  # noqa: E731
-    from physverify.order import check_order
 
     hs, errs = [], []
     for h in (4e-3, 2e-3, 1e-3, 5e-4):
