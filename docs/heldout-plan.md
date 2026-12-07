@@ -61,4 +61,4 @@ confirm a defect, as in the corpus study.
 
 ## Changes to this plan
 
-None yet.
+- 2026-12-07: deferred before any data was collected; issue #30 closed. A later held-out run will start from this plan, or from a new one committed before its data.
