@@ -26,6 +26,7 @@ The functions most specs need. Each has a docstring with the details, collected 
 | `trajectory_order_study(runs, exact, t_compare, order, period=None)` | From whole trajectories, at one fixed time. |
 | `check_order(hs, errors, expected, atol=None)` | The verdict from step sizes and errors; `atol` adds an accuracy requirement on the finest grid, reported apart from the order. |
 | `check_order_mc(hs, errors, stderr, expected, level=0.99)` | The verdict for Monte Carlo errors with standard errors (strong order of SDE schemes): PASS when the confidence interval of the fitted order lies inside the band, FAIL when outside, INCONCLUSIVE when it overlaps the edge. False-alarm rate measured in its docstring. |
+| `brownian_paths(ns, t_end=1.0, paths=1000, ref_factor=16, *, dim=None, rng=None)` | Draws independent fine-grid Brownian increments per step count in `ns` and sums them onto each coarse grid, returning `(coarse, fine)` pairs for strong-order studies. |
 | `check_exact(hs, errors)` | The verdict when every error should be at round-off. |
 | `fit_order_error(hs, errors)` | The fitted order and its standard error. |
 | `gci(f_fine, f_medium, f_coarse, r)` | Grid convergence index (Roache; Celik et al. 2008): observed order, Richardson extrapolate, error band. |
