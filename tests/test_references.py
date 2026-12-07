@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from physverify import references as R
-from physverify.order import check_order_mc
+from physverify.order import check_order, check_order_mc
 from physverify.references import zernike_osa
 
 
@@ -866,3 +866,48 @@ def test_kepler_orbit_converges_for_high_eccentricity_and_small_mean_anomaly(e):
     for m in (7.07e-5, -7.07e-5, 3e-4):  # scalar calls take the same path
         p, v = R.kepler_orbit(m, a=1.0, e=e, gm=1.0)
         assert np.all(np.isfinite(p)) and np.all(np.isfinite(v))
+
+
+def test_burgers_front_residual_shrinks_at_second_order():
+    # u_t + u u_x = nu u_xx holds exactly; central differences in x and t leave an O(h^2) residual.
+    c, a, nu, x, t = 1.3, 0.7, 0.3, 0.2, 0.35
+    u = lambda x, t: R.burgers_travelling_front(x, t, c, a, nu)  # noqa: E731
+
+    hs, errs = [], []
+    for h in (4e-3, 2e-3, 1e-3, 5e-4):
+        ut = (u(x, t + h) - u(x, t - h)) / (2 * h)
+        ux = (u(x + h, t) - u(x - h, t)) / (2 * h)
+        uxx = (u(x + h, t) - 2 * u(x, t) + u(x - h, t)) / h**2
+        hs.append(h)
+        errs.append(abs(ut + u(x, t) * ux - nu * uxx))
+    assert check_order(hs, errs, 2.0).ok
+
+
+def test_burgers_front_reaches_c_plus_a_and_c_minus_a_and_moves_at_c():
+    c, a, nu = 0.9, 0.5, 0.2
+
+    def u(x, t=0.0):
+        return R.burgers_travelling_front(x, t, c, a, nu)
+
+    far = 30.0 * nu / a  # well into both tails: tanh(15) is 1 to 3e-13
+    assert abs(u(-far) - (c + a)) < 1e-10
+    assert abs(u(far) - (c - a)) < 1e-10
+    # the point where u = c moves at speed c, so the shape does not change
+    for t in (0.0, 1.0, 5.0):
+        assert abs(u(c * t, t) - c) < 1e-12
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"nu": 0.0}, {"nu": -0.1}, {"a": 0.0}, {"a": -0.5}, {"c": float("nan")},
+     {"nu": float("inf")}, {"x0": float("-inf")}],
+)
+def test_burgers_front_rejects_invalid_inputs(override):
+    args = {"c": 1.0, "a": 1.0, "nu": 0.1}
+    args.update(override)
+    with pytest.raises(ValueError, match="must be|must be positive"):
+        R.burgers_travelling_front(0.0, 0.0, **args)
+
+
+def test_burgers_front_is_listed_by_the_references_command():
+    assert "burgers_travelling_front" in R.REFERENCES
