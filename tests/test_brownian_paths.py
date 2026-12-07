@@ -34,9 +34,12 @@ def test_brownian_paths_mean_variance_and_endpoint():
         assert abs(mean) < 5.0 * se_mean
         assert var == pytest.approx(h, rel=0.05)
 
-        # Coarse and fine paths reach the exact same Brownian endpoint W(t_end)
+        # Each coarse increment equals the block sum of fine increments over the same interval
         np.testing.assert_allclose(
-            batch.coarse.sum(axis=1), batch.fine.sum(axis=1), rtol=1e-13, atol=1e-13
+            batch.coarse,
+            batch.fine.reshape(paths, n, ref_factor).sum(axis=2),
+            rtol=1e-13,
+            atol=1e-13,
         )
 
 
@@ -51,17 +54,24 @@ def test_brownian_paths_differ_between_step_sizes():
 
 
 def test_brownian_paths_accepts_generator_seed_and_dim():
-    b1 = brownian_paths((4, 8), t_end=1.5, paths=20, ref_factor=4, dim=3, rng=123)
+    ns = (4, 8)
+    b1 = brownian_paths(ns, t_end=1.5, paths=20, ref_factor=4, dim=3, rng=123)
     b2 = brownian_paths(
-        (4, 8), t_end=1.5, paths=20, ref_factor=4, dim=3, rng=np.random.default_rng(123)
+        ns, t_end=1.5, paths=20, ref_factor=4, dim=3, rng=np.random.default_rng(123)
     )
-    for p1, p2 in zip(b1, b2):
+    for n, p1, p2 in zip(ns, b1, b2):
         assert p1.coarse.shape[-1] == 3
         assert p1.fine.shape[-1] == 3
         np.testing.assert_array_equal(p1.coarse, p2.coarse)
         np.testing.assert_array_equal(p1.fine, p2.fine)
         np.testing.assert_allclose(
             p1.coarse.sum(axis=1), p1.fine.sum(axis=1), rtol=1e-13, atol=1e-13
+        )
+        np.testing.assert_allclose(
+            p1.coarse,
+            p1.fine.reshape(20, n, 4, 3).sum(axis=2),
+            rtol=1e-13,
+            atol=1e-13,
         )
 
 
