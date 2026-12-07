@@ -6,7 +6,7 @@
 
 A simulation can run, give plausible numbers and still be wrong: a sign slip, a missing factor of 2, one coefficient copied with a digit dropped. Comparing with one stored answer rarely shows it, because nobody knows the exact answer for a real simulation. The mathematics still predicts things you can test: the error must shrink at the method's order, a manufactured solution must come back, an insulated domain must keep its heat, a Runge–Kutta table must satisfy its order conditions. physverify runs those tests and says in plain words what was tested and what came out: PASS, FAIL, EXACT or INCONCLUSIVE, with the numbers.
 
-Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. [qmat](https://github.com/Parallel-in-Time/qmat) and exponax-spde run its checks in their own tests. Current release: 0.11.0 (v0.11.0); actively developed, feedback welcome.
+Its strongest coverage is ODE time integration; PDEs are covered in selected cases (the heat equation in 1D, 2D and 3D, and 1D transport). It needs only NumPy and runs from Python, the command line, pytest or GitHub Actions. [qmat](https://github.com/Parallel-in-Time/qmat) and [exponax-spde](https://github.com/GVourvachakis/exponax-spde) run its checks in their own tests. Current release: 0.11.0 (v0.11.0); actively developed, feedback welcome.
 
 ## Try it
 
@@ -101,7 +101,7 @@ Coefficient tables are copied by hand from papers into code, and one wrong digit
 
 - 791 of the 847 tables pass and 39 fail; each failure was reviewed by hand, and more than half are defects (the others are by design, harmless or still open).
 - Most defects show only when f depends on t (a stage at the wrong time, a missing ∂f/∂t term) or only in the error estimate, so a test on y′ = λy passes. Test with a time-dependent problem too.
-- 23 defect reports were sent to the libraries. By 2026-11-21, 5 were confirmed by the maintainers, 2 had fixes in review and 16 were waiting for a reply; since then RungeKutta.jl and marco have confirmed and fixed theirs. A library is named here only after its maintainers confirm.
+- 23 defect reports were sent to the libraries. By 2026-11-21, 5 were confirmed by the maintainers, 2 had fixes in review and 16 were waiting for a reply; since then RungeKutta.jl, marco and PETSc have fixed theirs, and OrdinaryDiffEq.jl has fixed two more (checked 2026-12-07). A library is named here only after its maintainers confirm.
 
 [The census page](https://rcgiri-physics.github.io/physverify/census/) has the method, the outcomes and what was not covered. The tables themselves are published as a separate dataset, [runge-kutta-catalog](https://github.com/rcgiri-physics/runge-kutta-catalog) ([doi:10.5281/zenodo.24412889](https://doi.org/10.5281/zenodo.24412889)): every table with its library, version and source, the methods compared with their first published sources, 88 Rosenbrock tables, and scripts that re-check each one with physverify. The counts hold for these libraries only; they are not an error rate for numerical software.
 
@@ -110,8 +110,8 @@ Coefficient tables are copied by hand from papers into code, and one wrong digit
 Three examples. [The full record](https://rcgiri-physics.github.io/physverify/confirmed/) lists every confirmed report, each with a link to the maintainer's response or the fix.
 
 - **[qmat](https://github.com/Parallel-in-Time/qmat/issues/23):** three Runge–Kutta schemes were labelled one order higher than they have. The maintainers corrected them and now check their tables with `physverify.butcher` in their own tests ([PR #24](https://github.com/Parallel-in-Time/qmat/pull/24)).
-- **[OrdinaryDiffEq.jl](https://github.com/SciML/OrdinaryDiffEq.jl/issues/5001):** one node of the 12th-order Feagin table was stored as 2 instead of 0.2, so on a time-dependent problem the method converged at first order. A maintainer confirmed it, and it is fixed ([PR #5002](https://github.com/SciML/OrdinaryDiffEq.jl/pull/5002)).
-- **[SUNDIALS](https://github.com/LLNL/sundials/issues/1083):** in the symplectic `SPRKStep` integrator, a time-dependent force made every table first order. A maintainer reproduced it independently and proposed the fix ([response](https://github.com/llnl/sundials/issues/1083#issuecomment-7022495963)).
+- **[OrdinaryDiffEq.jl](https://github.com/SciML/OrdinaryDiffEq.jl/issues/5001):** one node of the 12th-order Feagin table was stored as 2 instead of 0.2, so on a time-dependent problem the method converged at first order. A maintainer confirmed it, and it is fixed ([PR #5002](https://github.com/SciML/OrdinaryDiffEq.jl/pull/5002)). Two later reports were fixed as well: a dropped digit in a low-storage table ([#5004](https://github.com/SciML/OrdinaryDiffEq.jl/issues/5004)), and symplectic methods that lost order with a time-dependent force or had kick and drift swapped ([#5014](https://github.com/SciML/OrdinaryDiffEq.jl/issues/5014)).
+- **[PETSc](https://gitlab.com/petsc/petsc/-/issues/2003):** four 4th-order Rosenbrock schemes (GRK4T, SHAMP4, VELDD4, 4L) were built with a2 = −2, so the second stage sat at t − 2h. They still had order 4, but they were not the published methods. Fixed by the maintainers ([MR !9905](https://gitlab.com/petsc/petsc/-/merge_requests/9905)).
 
 These show that the defects were real; they are not a bug rate for physics code.
 
@@ -133,6 +133,17 @@ These show that the defects were real; they are not a bug rate for physics code.
 ## Limits
 
 Strongest for ODE time integration; PDE checks cover selected cases so far (the heat equation in 1D, 2D and 3D, and 1D transport). Your code needs a way to add a source term for manufactured solutions, or a small wrapper that can itself be wrong. A PASS means these checks found nothing wrong; it does not prove the simulation correct, and it is only as independent as the reference you wrote: see [What a PASS means](https://rcgiri-physics.github.io/physverify/assumptions/).
+
+## Contributors
+
+Thanks to everyone who has contributed a pull request:
+
+- [@techkayacodes](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3Atechkayacodes): driven damped oscillator reference, `check_derivative` step-size diagnosis, `check_order` plateau message
+- [@Mazen-alshryfy](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3AMazen-alshryfy): Kepler orbit and 1D wave references, a seeded bug for the benchmark
+- [@GVourvachakis](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3AGVourvachakis): Ornstein–Uhlenbeck and stochastic heat-mode references
+- [@Tejaa11](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3ATejaa11): geometric Brownian motion reference
+- [@hasan2733](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3Ahasan2733): overflow and underflow fix in the geometric Brownian motion reference
+- [@jseiden12](https://github.com/rcgiri-physics/physverify/pulls?q=is%3Apr+is%3Amerged+author%3Ajseiden12): leapfrog pitfall in the docs, `check_derivative` corner cases
 
 ## Contributing, citing, licence
 
