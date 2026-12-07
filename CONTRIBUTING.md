@@ -39,6 +39,8 @@ Everyone taking part is asked to follow the [code of conduct](CODE_OF_CONDUCT.md
 
 ## Changing the code
 
+As in many open-source projects, good first issues are kept for people making their first contributions. After two merged pull requests, please pick from **help wanted** or other open issues instead, and keep at most two pull requests open at a time.
+
 Fork, make a branch, and open a pull request. Run the tests first:
 
 ```bash
