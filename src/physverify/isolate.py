@@ -1,8 +1,8 @@
 """Run physverify work in a fresh Python process with a time limit.
 
 A new interpreter imports the code under test as it is on disk now, so an edit between two runs is always
-seen (a long-running process such as the MCP server keeps its first import), and a run that hangs can be
-killed. Used by `physverify confirm` and by the MCP tools. The child sends everything the code under test
+seen (a long-running process keeps its first import), and a run that hangs can be
+killed. Used by `physverify confirm` and `physverify mutate`. The child sends everything the code under test
 prints to stderr and writes its result as JSON after a marker line on stdout.
 """
 

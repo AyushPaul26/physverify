@@ -104,6 +104,17 @@ def _guesses(f: _Fn):
         yield args, missing
 
 
+def _baseline(f):
+    """The first guessed arguments the function accepts, its result and the time one call took."""
+    for args, _missing in _guesses(f):
+        try:
+            y, dt = f.call(args)
+        except Exception:  # noqa: BLE001
+            continue
+        if y is not None:
+            return args, y, dt
+    return None
+
 _SCALARS = (0.7, 0.83, 1.17, 0.61, 1.31, 0.92, 1.53, 0.77)
 
 

@@ -21,6 +21,13 @@ From testing six SciML and PDE repositories with 0.10.0 (2026-12-04).
 - **Sandbox.** The runner puts the repository (and `src/`, for a src layout) on the import path after `/deps`, also with `--read-only-repo`; set `PHYSVERIFY_NO_REPO_PATH=1` to leave it off. `deps` suggests `--source` when pip finds no wheel.
 - **Docs: leapfrog velocities** (#173, contributed by jseiden12; closes #157): `docs/pitfalls.md` and `docs/examples/leapfrog_half_step.py` show that velocities half a step out of sync with positions make a correct leapfrog look first order, and two ways to compare them at the right time.
 
+### Removed
+
+Both were deprecated in 0.10.0 with a request to speak up on the issue; no one did.
+
+- **`physverify mcp`** (#123), the MCP server, with its registry entry (`packaging/mcp-registry/`), the registry workflow and the README `mcp-name` line. An assistant runs the checks with `physverify run`, pytest or `physverify confirm` (AGENTS.md). The Claude Code hook (`physverify hook`) stays, and `physverify.agent.run_specs_isolated`, which `mutate` uses, stays.
+- **Six `scan --run` probes** (#132): `deadargs`, `edges`, `roundtrip`, `siblings`, `known` and `monotone`, about 600 lines. In the sweep of 626 tested commits none of them found a real defect. `scan --run` keeps `smoke` and `branches`. Naming a removed probe in `--only` is an error that says it was removed. Their rule IDs (PV901, PV902, PV904 to PV908) are retired and never reused; an ignore comment naming one is reported as retired.
+
 ## 0.10.0 (2026-11-30)
 
 New checks for 2D and 3D heat solvers, long-run energy drift, comparison with units and Monte Carlo orders; new ways to run (a declarative spec in `pyproject.toml`, compiled solvers through the command line, `physverify mutate`); `scan` ready for CI. Many checks that could report PASS or EXACT when they should not were fixed, after an outside review and two pre-release audit rounds; the entries below say which cases were in released versions. `physverify mcp` and six opt-in `scan --run` probes are deprecated and will be removed in 0.11.0.
