@@ -260,7 +260,11 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
     overhead), with a ``np.vectorize`` fallback if a scalar-only callable such as ``math.cos`` raises
     ``TypeError``. The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature
     (exact for polynomials ``g`` up to degree ``2 * nodes - 1``) and cross-checked against ``2 * nodes``;
-    a ``ValueError`` is raised if the two disagree, prompting the caller to increase ``nodes``.
+    a ``ValueError`` is raised if the two disagree, prompting the caller to increase ``nodes``. The
+    tolerance is relative to the integral of ``|g|``, so a correct result that cancels to near zero does
+    not raise. The check is a heuristic: if ``g`` is much narrower than the interval ``2 c t`` divided by
+    ``nodes`` (a short pulse moving far), both rules can step over it and agree on a wrong value; raise
+    ``nodes`` for such ``g``.
     Source: Strauss, Partial Differential Equations, ch. 2.
     """
     if not (math.isfinite(c) and c > 0):
@@ -282,15 +286,17 @@ def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
     if g is not None:
         half = c * t_arr
 
-        def _vel_integral(n: int) -> np.ndarray:
+        def _vel_integral(n: int) -> tuple[np.ndarray, np.ndarray]:
             xi, w = np.polynomial.legendre.leggauss(n)
             s = x_arr[..., None] + half[..., None] * xi
             gs = _eval(g, s)
-            return half * np.tensordot(gs, w, axes=([-1], [0])) / (2.0 * c)
+            scale = np.abs(half) * np.tensordot(np.abs(gs), w, axes=([-1], [0])) / (2.0 * c)
+            return half * np.tensordot(gs, w, axes=([-1], [0])) / (2.0 * c), scale
 
-        vel_n = _vel_integral(nodes)
-        vel_2n = _vel_integral(2 * nodes)
-        if not np.allclose(vel_n, vel_2n, rtol=1e-10, atol=1e-12):
+        vel_n, _ = _vel_integral(nodes)
+        vel_2n, scale = _vel_integral(2 * nodes)
+        # Tolerance relative to the integral of |g|, so cancellation to near zero is not a false alarm.
+        if not np.all(np.abs(vel_n - vel_2n) <= 1e-10 * np.abs(vel_2n) + 1e-12 * scale):
             raise ValueError(
                 f"Gauss-Legendre quadrature with nodes={nodes} did not converge against 2*nodes={2 * nodes}; "
                 "increase nodes for oscillatory or wide-interval g"

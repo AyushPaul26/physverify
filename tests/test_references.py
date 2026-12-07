@@ -721,6 +721,20 @@ def test_wave_dalembert_scalar_callbacks_large_x_and_quadrature_degree():
     assert u_long == pytest.approx(math.sin(100.0), rel=1e-11, abs=1e-11)
 
 
+def test_wave_dalembert_quadrature_check_scales_with_g():
+    # The exact velocity term for g = A sin(s) at x = 0 is 0; roundoff grows with A, so a fixed absolute
+    # tolerance raised here even with nodes=1000. The tolerance is now relative to the integral of |g|.
+    for amp in (1.0, 1e6, 1e9):
+        u = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0 * s, g=lambda s, a=amp: a * np.sin(s))
+        assert abs(u) <= 1e-12 * amp
+    # g = 1e6 cos(s) at t = pi: exact cos(0) sin(pi) * 1e6, near zero by cancellation
+    u_pi = R.wave_dalembert(0.0, math.pi, f=lambda s: 0.0 * s, g=lambda s: 1e6 * np.cos(s))
+    assert u_pi == pytest.approx(1e6 * math.sin(math.pi), abs=1e-6)
+    # A large g that the default rule cannot resolve must still raise
+    with pytest.raises(ValueError, match="nodes"):
+        R.wave_dalembert(0.0, 100.0, f=lambda s: 0.0 * s, g=lambda s: 1e6 * np.cos(s))
+
+
 @pytest.mark.parametrize("e", [0.0, 0.5, 0.9])
 def test_kepler_orbit_matches_solve_ivp_and_conserves_invariants(e):
     scipy_integrate = pytest.importorskip("scipy.integrate")
