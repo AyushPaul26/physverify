@@ -94,7 +94,7 @@ def checks():
     return [Check("mms", "midpoint rule is second order", lambda: mms_order_study(...))]
 ```
 
-Complete, runnable claim files are in [the worked examples](#8-worked-examples).
+Complete, runnable claim files are in [the worked examples](#7-worked-examples).
 
 ## 2. Verdict rules
 
@@ -161,7 +161,7 @@ Each claim runs in a fresh Python subprocess (`physverify.isolate`), started in 
 
 The child writes its results as one JSON object on stdout after a marker line, and sends everything the code under test prints to stderr, so solver output cannot corrupt the result. Only the first JSON value after the marker is read, so text the code writes to the real stdout at exit (an `atexit` handler, a C or Fortran library flushing its buffer) is ignored. stderr is kept (the last 2000 characters) in the ledger line as `stderr_tail` when the run ends in an error or a timeout.
 
-Because each run starts a new interpreter, an edit to the solver between two runs is always seen. This also removes the stale-module problem of the long-running MCP server (`agent.py`), where `load_spec` has to clear `sys.modules` and `.pyc` files by hand. The MCP tool `run_checks` uses the same runner, with its own time limit (`timeout` argument, default 600 s); a run that is stopped is reported as a load error of each spec.
+Because each run starts a new interpreter, an edit to the solver between two runs is always seen. `physverify mutate` uses the same runner for its spec runs.
 
 The per-check budget (`Check.budget_s`) still applies inside the child; `--timeout` is the outer limit.
 
@@ -171,7 +171,7 @@ The per-check budget (`Check.budget_s`) still applies inside the child; `--timeo
 - `--trusted` is given (the user says the code is theirs or reviewed), or
 - `PHYSVERIFY_REPO` is set, which the sandbox runner sets inside the container.
 
-Nothing is run and nothing is written to the ledger when it refuses. The MCP tool `confirm_claim` (step 5) takes the same rule: an argument `trusted: true`, or `PHYSVERIFY_REPO` set in the server's environment.
+Nothing is run and nothing is written to the ledger when it refuses.
 
 ## 6. Command line
 
@@ -187,11 +187,7 @@ physverify confirm init CLAIM.py --text "..." --file F --line N
 
 `confirm init` is a subcommand name, so a claim file cannot be called `init`; a claim file must end in `.py`.
 
-## 7. MCP tool
-
-`physverify mcp` offers `confirm_claim` next to `run_checks`. Arguments: `claim` (required), `trusted`, `ledger`, `timeout`, `allow_dependent_reference`. It returns the text verdict followed by the ledger line as JSON, and appends to the ledger like the command. Without `trusted: true` and outside the sandbox it returns an error and runs nothing.
-
-## 8. Worked examples
+## 7. Worked examples
 
 [`docs/examples/confirm/`](https://github.com/rcgiri-physics/physverify/tree/main/docs/examples/confirm) has three small solvers written for these docs and one claim file for each. The tests run them and compare the output shown here.
 

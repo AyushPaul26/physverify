@@ -4,16 +4,10 @@ Unlike the static scan, these probes **run the code**: use them only on code you
 (sandbox/). Each probe needs no reference, only a rule that must hold, and each comes from defects in the corpus study:
 
 - smoke      every script runs to the end; the project's own tests can be collected (J253, J264, J265, J147, J157)
-- edges      zero, negative and odd-size inputs give no silent NaN (I12 negative anomaly, J409 NaN at rest, G10 odd N)
-- deadargs   changing an argument changes the result (J019 gamma ignored, K21 P_delta ignored, K16 mode not passed on)
 - branches   a result does not jump where the code switches formula at `if x < a` (J400 jump at rho = d/2, J133)
-- roundtrip  `y_to_x(x_to_y(x)) == x` for the inverse pairs the static scan lists
-- siblings   two versions of one computation agree: `f` and `f_py`, `_slow` and `_fast`, `_dense` and `_sparse`
-             (K18: the C and the Python STA/LTA), and one function under each value of a `method=` option
-- known      a cumulative trapezoid integral, running mean or autocorrelation, found by its name, against a slow
-             direct loop in any of the usual conventions (K17-style binned and windowed quantities)
-- monotone   the direction a named law fixes (reverberation time falls with absorption: K16 rt60_eyring), or one
-             the docstring states for an argument ("decreases with temperature")
+
+Six more probes (deadargs, edges, roundtrip, siblings, known, monotone) were removed in 0.11.0 (issue #132):
+none found a real defect in the 626-repository sweep of 2026-10-26 (results/corpus/FEATURES.md).
 
 Only module-level functions are probed, and only in files whose top level defines things and runs nothing else
 (scripts are covered by the smoke probe). Inputs are the function's own numeric defaults, then guesses from the
@@ -35,34 +29,14 @@ import warnings
 from pathlib import Path
 
 from .probing.branches import _probe_branches
-from .probing.common import _CALL_LIMIT, _Fn, _import
-from .probing.deadargs import _probe_dead
-from .probing.edges import _probe_edges
-from .probing.known import _probe_known
-from .probing.monotone import _probe_monotone
-from .probing.roundtrip import _probe_roundtrips
-from .probing.siblings import _baseline, _probe_options, _probe_siblings
+from .probing.common import _CALL_LIMIT, _baseline, _Fn, _import
 from .stages.common import NOTE, WARN, Finding, python_files
 
 SKIP = "SKIP"
-PROBES = ("smoke", "edges", "deadargs", "branches", "roundtrip", "siblings", "known", "monotone")
-# what `scan --run` runs without --only: the probes that found real defects in the 626-repository sweep (2026-10-26).
-# The others found none there and are kept as opt-in experiments (results/corpus/FEATURES.md).
-DEFAULT_PROBES = ("smoke", "branches")
-# The opt-in ones are deprecated in 0.10.0 and planned for removal in 0.11.0 (issue #132): none found a real
-# defect in that sweep, and they are about 600 lines to maintain.
-DEPRECATED_PROBES = ("edges", "deadargs", "roundtrip", "siblings", "known", "monotone")
-DEPRECATION_ISSUE = "https://github.com/rcgiri-physics/physverify/issues/132"
+PROBES = ("smoke", "branches")
+DEFAULT_PROBES = PROBES  # kept for code that imported it; `scan --run` runs both
+REMOVED_PROBES = ("edges", "deadargs", "roundtrip", "siblings", "known", "monotone")  # removed in 0.11.0, issue #132
 
-
-def deprecation_message(probes) -> str:
-    """The warning for the deprecated probes among `probes`, or "" when none is selected."""
-    old = [p for p in probes if p in DEPRECATED_PROBES]
-    if not old:
-        return ""
-    return (f"the probe{'s' if len(old) > 1 else ''} {', '.join(old)} {'are' if len(old) > 1 else 'is'} deprecated "
-            f"and planned for removal in 0.11.0: none found a real defect in the corpus sweep. "
-            f"smoke and branches stay. If you use {'them' if len(old) > 1 else 'it'}, please say so at {DEPRECATION_ISSUE}")
 
 # functions that write, plot, fetch or start things are not called
 _SIDE_EFFECT = re.compile(r"(^|_)(main|run|save|write|plot|show|draw|load|read|download|fetch|open|print|export|"
@@ -104,29 +78,16 @@ def worker(path: str, root: str, rel: str, probes) -> list[Finding]:
             mod = _import(p, Path(root))
     except BaseException as exc:  # noqa: BLE001 - SystemExit too
         return [Finding("run", SKIP, rel, 1, f"not probed: the module does not import ({type(exc).__name__}: {str(exc)[:200]})")]
-    allfns = {}  # private ones too: `_trace_dense` and `_trace_sparse` are siblings worth comparing
+    fns = {}
     for node in tree.body:
-        if not isinstance(node, ast.FunctionDef) or _SIDE_EFFECT.search(node.name):
+        if not isinstance(node, ast.FunctionDef) or node.name.startswith("_") or _SIDE_EFFECT.search(node.name):
             continue
         fn = getattr(mod, node.name, None)
         if callable(fn) and not node.args.kwonlyargs and getattr(fn, "__module__", None) == mod.__name__:
-            allfns[node.name] = _Fn(node.name, fn, node, mod)
-    fns = {k: v for k, v in allfns.items() if not k.startswith("_")}
-    if "roundtrip" in probes:
-        _probe_roundtrips(fns, out, rel)
-    if "siblings" in probes:
-        try:
-            _probe_siblings(allfns, out, rel)
-        except Exception as exc:  # noqa: BLE001
-            out.append(Finding("run", SKIP, rel, 1, f"siblings probe stopped ({type(exc).__name__})"))
+            fns[node.name] = _Fn(node.name, fn, node, mod)
     for f in fns.values():
         if not f.params:
             continue
-        if "known" in probes:
-            try:
-                _probe_known(f, out, rel)
-            except Exception as exc:  # noqa: BLE001
-                out.append(Finding("run", SKIP, rel, f.node.lineno, f"{f.name}: known probe stopped ({type(exc).__name__})"))
         start = _baseline(f)
         if start is None:
             continue  # functions taking objects, strings or callables are not probed (not a SKIP: nothing applies)
@@ -134,13 +95,11 @@ def worker(path: str, root: str, rel: str, probes) -> list[Finding]:
         if dt > _CALL_LIMIT:
             out.append(Finding("run", SKIP, rel, f.node.lineno, f"{f.name}: one call took {dt:.1f} s; its probes were skipped"))
             continue
-        for name, run in (("deadargs", _probe_dead), ("edges", _probe_edges), ("branches", _probe_branches),
-                          ("siblings", _probe_options), ("monotone", _probe_monotone)):
-            if name in probes:
-                try:
-                    run(f, base, y0, out, rel)
-                except Exception as exc:  # noqa: BLE001
-                    out.append(Finding("run", SKIP, rel, f.node.lineno, f"{f.name}: {name} probe stopped ({type(exc).__name__})"))
+        if "branches" in probes:
+            try:
+                _probe_branches(f, base, y0, out, rel)
+            except Exception as exc:  # noqa: BLE001
+                out.append(Finding("run", SKIP, rel, f.node.lineno, f"{f.name}: branches probe stopped ({type(exc).__name__})"))
     return out
 
 
@@ -190,14 +149,15 @@ def _code_error(detail: str, src: str) -> bool:
 
 
 def probe(path, *, probes=PROBES, timeout: float = 60.0) -> list[Finding]:
-    """Run the probes on every Python file under `path`. Runs the code: trusted code or the sandbox only.
-    The default runs all eight; the six in DEPRECATED_PROBES give a FutureWarning (pass `probes=DEFAULT_PROBES`)."""
+    """Run the probes on every Python file under `path`. Runs the code: trusted code or the sandbox only."""
     from .smoke import OK, TIMEOUT, smoke_script
 
     probes = tuple(probes)  # read more than once below, so an iterator or generator must not run out
-    message = deprecation_message(probes)
-    if message:
-        warnings.warn(message, FutureWarning, stacklevel=2)
+    unknown = [p for p in probes if p not in PROBES]
+    if unknown:
+        removed = [p for p in unknown if p in REMOVED_PROBES]
+        why = f"; {', '.join(removed)} {'were' if len(removed) > 1 else 'was'} removed in 0.11.0 (issue #132)" if removed else ""
+        raise ValueError(f"unknown probe {', '.join(unknown)}: choose from {', '.join(PROBES)}{why}")
 
     root = Path(path)
     out = []

@@ -36,14 +36,13 @@ Listed under 0.10.0 in the [changelog](CHANGELOG.md):
 
 ## Open, in rough order
 
-1. **0.11.0: remove what 0.10.0 deprecated:** `physverify mcp`, the MCP registry files and the README `mcp-name` line, and the six opt-in `scan --run` probes.
-2. **Held-out measurement** (#30) on 0.10.0: repositories not used to tune anything, every finding checked by hand, inconclusive results kept apart from confirmed false alarms.
-3. **Runge-Kutta catalogue v0.2** ([runge-kutta-catalog](https://github.com/rcgiri-physics/runge-kutta-catalog)): outcomes refreshed from each library, then the IMEX pairs, dense output, splitting and multistep results already checked in the census.
-4. **Real steppers whose tables pass:** run a few libraries' own stepping code on an autonomous problem and on y′ = y cos t, with a separate verdict for the endpoint order, the error estimate and the dense output.
-5. **A step-size diagnosis for `check_derivative`:** tell "limited by the finite difference" from "really wrong".
-6. **Smaller items:** IMEX stiff-order conditions and the time conditions when the parts use different nodes; wave and advection-diffusion checks after heat; whole PDE order studies from SymPy; stochastic checks that stop sampling once the result is decisive.
-7. **Next census of hand-copied tables:** quadrature rules first (Gauss-Kronrod, Lebedev, Gauss-Jacobi), then finite-difference stencils, then physical constants against CODATA 2022.
-8. **1.0:** freeze the API, remove what is deprecated, and move from Alpha to Beta.
+1. **Held-out measurement** (#30) on 0.10.0: repositories not used to tune anything, every finding checked by hand, inconclusive results kept apart from confirmed false alarms.
+2. **Runge-Kutta catalogue v0.2** ([runge-kutta-catalog](https://github.com/rcgiri-physics/runge-kutta-catalog)): outcomes refreshed from each library, then the IMEX pairs, dense output, splitting and multistep results already checked in the census.
+3. **Real steppers whose tables pass:** run a few libraries' own stepping code on an autonomous problem and on y′ = y cos t, with a separate verdict for the endpoint order, the error estimate and the dense output.
+4. **A step-size diagnosis for `check_derivative`:** tell "limited by the finite difference" from "really wrong".
+5. **Smaller items:** IMEX stiff-order conditions and the time conditions when the parts use different nodes; wave and advection-diffusion checks after heat; whole PDE order studies from SymPy; stochastic checks that stop sampling once the result is decisive.
+6. **Next census of hand-copied tables:** quadrature rules first (Gauss-Kronrod, Lebedev, Gauss-Jacobi), then finite-difference stencils, then physical constants against CODATA 2022.
+7. **1.0:** freeze the API, remove what is deprecated, and move from Alpha to Beta.
 
 ## Not planned
 

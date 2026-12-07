@@ -12,8 +12,8 @@ This wording is fixed. Use it, unchanged, wherever the project describes itself:
 
 - **Name:** `physverify`, all lower case, for the package, the import, the command, the repository and the GitHub Action.
 - **Scope:** code verification in the sense of Roache and of Oberkampf and Roy: does the code solve its equations correctly? Not validation against experiment, and not uncertainty quantification. The strongest coverage is ODE time integration; PDEs are covered in selected cases.
-- **The main way in** is verifying simulation code with reusable checks (Python, CLI, pytest, CI). `physverify confirm` (one suspected defect), `physverify scan` (reading without running) and the MCP server (deprecated) are helpers, documented on their own pages. In every case the reference comes from the physics, never from the code under test.
-- New studies and new kinds of checks fit under this description. They add examples and evidence; they do not change the description. The GitHub Action and the MCP server have their own short descriptions that say what each one does.
+- **The main way in** is verifying simulation code with reusable checks (Python, CLI, pytest, CI). `physverify confirm` (one suspected defect), `physverify scan` (reading without running) are helpers, documented on their own pages. In every case the reference comes from the physics, never from the code under test.
+- New studies and new kinds of checks fit under this description. They add examples and evidence; they do not change the description. The GitHub Action has its own short description that says what it does.
 
 ## Help wanted
 
