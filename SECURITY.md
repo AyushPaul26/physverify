@@ -2,7 +2,7 @@
 
 ## Running other people's code
 
-Most physverify commands **run the code they check**: `physverify run` imports your spec and the solver, `physverify smoke` runs every script, and the hook and MCP server do the same. Only run them on code you trust, or inside the locked-down container described in [sandbox/README.md](sandbox/README.md) (no network, the code mounted read-only, an unprivileged user).
+Most physverify commands **run the code they check**: `physverify run` imports your spec and the solver, `physverify smoke` runs every script, and the hook does the same. Only run them on code you trust, or inside the locked-down container described in [sandbox/README.md](sandbox/README.md) (no network, the code mounted read-only, an unprivileged user).
 
 `physverify scan` is the exception: it only reads the source (Python's `ast` module) and never imports or runs it.
 
@@ -13,7 +13,7 @@ Vulnetix first listed this as "dynamic code execution" (CWE-94) in the spec load
 - `physverify hook` took the project root from the folder of the edited file, not from the session folder, and then ran that folder's `verify_*.py`. With the hook enabled, an assistant's edit inside an untrusted folder ran that folder's code.
 - The `specs` list in `[tool.physverify]` was not confined to the project root, so an entry such as `../x.py` was run.
 
-**Fixed in 0.5.1:** the hook does nothing for an edit outside the session folder and never looks above it, and `specs` entries that leave the project root are dropped. Tests in `tests/test_agent.py`. If you use the hook, upgrade with `pip install -U physverify`. `physverify run`, `smoke` and the MCP server still run the code you give them, as described above.
+**Fixed in 0.5.1:** the hook does nothing for an edit outside the session folder and never looks above it, and `specs` entries that leave the project root are dropped. Tests in `tests/test_agent.py`. If you use the hook, upgrade with `pip install -U physverify`. `physverify run` and `smoke` still run the code you give them, as described above.
 
 Record: https://github.com/Vulnetix/advisory-database/blob/main/vulnetix/VULN-PYPI/2026/0xxx/GCVE-110-VULN-PYPI-2026-000391.json
 

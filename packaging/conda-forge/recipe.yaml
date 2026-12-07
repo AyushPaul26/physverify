@@ -1,6 +1,6 @@
 context:
   name: physverify
-  version: "0.10.0"
+  version: "0.11.0"
 
 package:
   name: ${{ name }}
@@ -8,7 +8,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/${{ name[0] }}/${{ name }}/${{ name }}-${{ version }}.tar.gz
-  sha256: 18795bf9241178fca5cbb8ae57656a46f094eb8125cd3368eed9a16a01dafffd
+  sha256: 29d98207226d0cbf937b2511ed782a19d5bb833cedbb5e3f53056a8f140a16dc
 
 build:
   number: 0

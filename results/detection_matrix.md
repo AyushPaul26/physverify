@@ -19,6 +19,7 @@
 | pendulum | rk4_stage4_time | FLAGGED | no | no | no | FLAGGED | mms, patch |
 | pendulum | swapped_lengths | FLAGGED | FLAGGED | FLAGGED | no | FLAGGED | invariant, mms, patch, reference |
 | pendulum | small_angle_gravity | FLAGGED | FLAGGED | FLAGGED | no | FLAGGED | invariant, mms, patch, reference |
+| pendulum | centripetal_sign_second | FLAGGED | FLAGGED | FLAGGED | no | FLAGGED | invariant, mms, patch, reference |
 | pendulum | euler_instead_of_rk4 | FLAGGED | FLAGGED | FLAGGED | no | no | invariant, mms, reference |
 | pendulum | rk4_weights | FLAGGED | FLAGGED | FLAGGED | no | FLAGGED | invariant, mms, patch, reference |
 | pendulum | rk4_full_step_stage2 | FLAGGED | FLAGGED | FLAGGED | no | FLAGGED | mms, patch, reference |
@@ -43,8 +44,8 @@
 | sod | last_step_not_clipped | n/a | no | FLAGGED | n/a | n/a | invariant |
 | sod | reflective_boundary | n/a | FLAGGED | no | n/a | n/a | reference |
 
-Bugs seeded: 37. Flagged by at least one check: 37. Missed by all: 0.
-Of the 37 flagged: 37 by at least one FAIL, 0 only by INCONCLUSIVE or ERROR.
+Bugs seeded: 38. Flagged by at least one check: 38. Missed by all: 0.
+Of the 38 flagged: 38 by at least one FAIL, 0 only by INCONCLUSIVE or ERROR.
 Bug-free baselines with a false alarm: 0 of 5.
-Bugs flagged per family: mms 27, reference 28, invariant 22, limit 14, patch 27.
+Bugs flagged per family: mms 28, reference 29, invariant 23, limit 14, patch 28.
 Bugs flagged by that family alone: mms 0, reference 2, invariant 2, limit 2, patch 3.

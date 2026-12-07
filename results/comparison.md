@@ -1,9 +1,9 @@
 | Strategy | Bugs caught | Missed | False alarms on baselines | Runtime (s) |
 |---|---|---|---|---|
-| plain tests | 27 of 37 | 10 | 0 of 5 | 7.3 |
-| reference only | 28 of 37 | 9 | 0 of 5 | 13.5 |
-| convergence only | 27 of 37 | 10 | 0 of 5 | 16.4 |
-| full suite | 37 of 37 | 0 | 0 of 5 | 33.1 |
+| plain tests | 28 of 38 | 10 | 0 of 5 | 23.2 |
+| reference only | 29 of 38 | 9 | 0 of 5 | 40.0 |
+| convergence only | 28 of 38 | 10 | 0 of 5 | 53.7 |
+| full suite | 38 of 38 | 0 | 0 of 5 | 103.7 |
 
 | Problem | Bug | plain tests | reference only | convergence only | full suite |
 |---|---|---|---|---|---|
@@ -24,6 +24,7 @@
 | pendulum | rk4_stage4_time | **missed** | **missed** | caught | caught |
 | pendulum | swapped_lengths | caught | caught | caught | caught |
 | pendulum | small_angle_gravity | caught | caught | caught | caught |
+| pendulum | centripetal_sign_second | caught | caught | caught | caught |
 | pendulum | euler_instead_of_rk4 | caught | caught | caught | caught |
 | pendulum | rk4_weights | caught | caught | caught | caught |
 | pendulum | rk4_full_step_stage2 | caught | caught | caught | caught |

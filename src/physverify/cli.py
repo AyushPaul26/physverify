@@ -13,7 +13,6 @@
                            (change FILE one small step at a time and report which changes the specs catch;
                            runs the code; see docs/mutate.md)
     physverify hook        (Claude Code PostToolUse hook; see docs/agent.md)
-    physverify mcp         (deprecated MCP server on stdio; see docs/agent.md)
 
 `run` exits 0 when no check fails (PASS, EXACT or SKIP), 1 when any does not,
 and 2 when a spec cannot be loaded. A spec is a Python file defining
@@ -188,12 +187,6 @@ def _cmd_hook(args) -> int:
     return hook_main()
 
 
-def _cmd_mcp(args) -> int:
-    from .agent import mcp_main
-
-    return mcp_main()
-
-
 def _cmd_smoke(args) -> int:
     from .smoke import OK, smoke
 
@@ -208,16 +201,18 @@ def _cmd_smoke(args) -> int:
 
 def _cmd_scan(args) -> int:
     import json
-    import warnings
 
-    from .probes import DEFAULT_PROBES, PROBES, deprecation_message, probe
+    from .probes import PROBES, REMOVED_PROBES, probe
     from .scan import STAGES, WARN, python_files, scan, to_dict
 
     known = STAGES + PROBES if args.run else STAGES
-    stages = args.only.split(",") if args.only else (STAGES + DEFAULT_PROBES if args.run else STAGES)
+    stages = args.only.split(",") if args.only else (STAGES + PROBES if args.run else STAGES)
     unknown = set(stages) - set(known)
     if unknown:
         extra = "; the probes need --run" if unknown <= set(PROBES) else ""
+        removed = sorted(unknown & set(REMOVED_PROBES))
+        if removed:
+            extra += f"; {', '.join(removed)} {'were' if len(removed) > 1 else 'was'} removed in 0.11.0 (issue #132)"
         print(f"physverify: unknown stage {', '.join(sorted(unknown))}; choose from {', '.join(known)}{extra}", file=sys.stderr)
         return 2
     if not Path(args.path).exists():
@@ -229,12 +224,8 @@ def _cmd_scan(args) -> int:
     out = _JsonStdout(args.json == "-" and bool(probes))  # the probes run the code under test
     if probes:
         print("physverify: --run calls the code; use it only on code you trust or inside the sandbox", file=sys.stderr)
-        if deprecation_message(probes):
-            print(f"warning: {deprecation_message(probes)}", file=sys.stderr)
-        with warnings.catch_warnings():  # said once above, in the command line's own words
-            warnings.simplefilter("ignore", FutureWarning)
-            with out.quiet():
-                findings += probe(args.path, probes=probes, timeout=args.timeout)
+        with out.quiet():
+            findings += probe(args.path, probes=probes, timeout=args.timeout)
     from .suppress import apply_baseline, apply_ignores, only_changed, write_baseline
 
     problems: list[str] = []
@@ -422,9 +413,7 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--only", metavar="STAGES", help="comma-separated stages: constants,tables,grid,pairs,names,api,literals,units (default all)")
     sc.add_argument("--json", metavar="FILE", help="write findings as JSON to FILE, or to stdout with -")
     sc.add_argument("--run", action="store_true",
-                    help="also run the probes smoke and branches, which CALL the code (trusted code or the sandbox only); "
-                         "the deprecated probes edges,deadargs,roundtrip,siblings,known,monotone with --only "
-                         "(to be removed in 0.11.0)")
+                    help="also run the probes smoke and branches, which CALL the code (trusted code or the sandbox only)")
     sc.add_argument("--timeout", type=float, default=60.0, help="with --run: seconds per script or file of functions (default 60)")
     sc.add_argument("--baseline", metavar="FILE", help="leave out the findings listed in FILE (see --write-baseline); report only new ones")
     sc.add_argument("--write-baseline", metavar="FILE", help="write the current findings to FILE as a baseline and exit 0")
@@ -462,8 +451,6 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("references", help="list the exact reference solutions in physverify.references")
     r.set_defaults(func=_cmd_references)
 
-    s = sub.add_parser("mcp", help="(deprecated, to be removed in 0.11.0) run a minimal MCP server on stdio")
-    s.set_defaults(func=_cmd_mcp)
     return parser
 
 

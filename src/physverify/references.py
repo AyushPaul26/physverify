@@ -73,8 +73,23 @@ def geometric_brownian_motion(t, w, x0: float = 1.0, mu: float = 0.0, sigma: flo
 
     w is W(t), one Brownian value per path, with W(0) = 0.
     See Kloeden and Platen, Numerical Solution of Stochastic Differential Equations (1992).
+
+    x0 * exp(z) is formed with _ldexp_exp, so exp(z) never under- or overflows
+    before x0 is applied (issue #168): 1e300 * exp(-800) is 3.67e-48, not 0.
+    sigma**2 is formed with NumPy floats, so a huge sigma gives inf instead of
+    OverflowError: sigma = 1e160 gives a path of 0 at t = 1, w = 0, not a crash.
+
+    Accurate when each term of the exponent, (mu - sigma**2/2) t and sigma w,
+    is an ordinary double.
     """
-    return x0 * np.exp((mu - 0.5 * sigma**2) * t + sigma * np.asarray(w))
+    w = np.asarray(w, dtype=float)
+    t = np.asarray(t, dtype=float)
+    sigma_f = np.asarray(sigma, dtype=float)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        s2 = sigma_f * sigma_f
+        z = (mu - 0.5 * s2) * t + sigma_f * w
+    mx, ex = np.frexp(np.asarray(x0, dtype=float))
+    return _ldexp_exp(mx, ex, z)
 
 
 def ornstein_uhlenbeck_law(x0, theta: float, sigma: float, t):
@@ -216,6 +231,82 @@ def semi_infinite_step(x, t, alpha: float, T0: float, Ts: float):
     return Ts + (T0 - Ts) * np.vectorize(math.erf)(x / (2 * math.sqrt(alpha * t)))
 
 
+# --- wave equation -----------------------------------------------------------------------------------
+
+
+def wave_standing_mode(x, t, L: float = 1.0, c: float = 1.0, mode: int = 1):
+    """Standing mode of u_tt = c^2 u_xx on [0, L] with fixed ends u(0, t) = u(L, t) = 0:
+
+        u(x, t) = sin(mode pi x / L) cos(mode pi c t / L),  u(x, 0) = sin(mode pi x / L),  u_t(x, 0) = 0.
+
+    Source: Strauss, Partial Differential Equations, ch. 2.
+    """
+    if not (math.isfinite(L) and L > 0):
+        raise ValueError(f"domain length L must be positive and finite, not {L}")
+    if not (math.isfinite(c) and c > 0):
+        raise ValueError(f"wave speed c must be positive and finite, not {c}")
+    if not isinstance(mode, int) or isinstance(mode, bool) or mode < 1:
+        raise ValueError(f"mode must be a positive integer, not {mode}")
+    k = mode * np.pi / L
+    return np.sin(k * np.asarray(x, dtype=float)) * np.cos(k * c * np.asarray(t, dtype=float))
+
+
+def wave_dalembert(x, t, f, g=None, c: float = 1.0, nodes: int = 32):
+    """d'Alembert's solution of u_tt = c^2 u_xx on the whole line for u(x, 0) = f(x), u_t(x, 0) = g(x):
+
+        u(x, t) = (f(x - c t) + f(x + c t)) / 2 + (1 / (2 c)) integral_{x - c t}^{x + c t} g(s) ds.
+
+    Both ``f`` and ``g`` are called with NumPy arrays (so vectorized functions such as ``np.cos`` avoid
+    overhead), with a ``np.vectorize`` fallback if a scalar-only callable such as ``math.cos`` raises
+    ``TypeError``. The velocity integral is evaluated with ``nodes``-point Gauss-Legendre quadrature
+    (exact for polynomials ``g`` up to degree ``2 * nodes - 1``) and cross-checked against ``2 * nodes``;
+    a ``ValueError`` is raised if the two disagree, prompting the caller to increase ``nodes``. The
+    tolerance is relative to the integral of ``|g|``, so a correct result that cancels to near zero does
+    not raise. The check is a heuristic: if ``g`` is much narrower than the interval ``2 c t`` divided by
+    ``nodes`` (a short pulse moving far), both rules can step over it and agree on a wrong value; raise
+    ``nodes`` for such ``g``.
+    Source: Strauss, Partial Differential Equations, ch. 2.
+    """
+    if not (math.isfinite(c) and c > 0):
+        raise ValueError(f"wave speed c must be positive and finite, not {c}")
+    if not isinstance(nodes, int) or isinstance(nodes, bool) or nodes < 1:
+        raise ValueError(f"nodes must be a positive integer, not {nodes}")
+    def _eval(fn, arr: np.ndarray) -> np.ndarray:
+        try:
+            vals = fn(arr)
+        except TypeError:
+            vals = np.vectorize(fn, otypes=[float])(arr)
+        return np.broadcast_to(np.asarray(vals, dtype=float), arr.shape)
+
+    x_arr, t_arr = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(t, dtype=float))
+    scalar = np.ndim(x) == 0 and np.ndim(t) == 0
+    xm = x_arr - c * t_arr
+    xp = x_arr + c * t_arr
+    u = 0.5 * (_eval(f, xm) + _eval(f, xp))
+    if g is not None:
+        half = c * t_arr
+
+        def _vel_integral(n: int) -> tuple[np.ndarray, np.ndarray]:
+            xi, w = np.polynomial.legendre.leggauss(n)
+            s = x_arr[..., None] + half[..., None] * xi
+            gs = _eval(g, s)
+            scale = np.abs(half) * np.tensordot(np.abs(gs), w, axes=([-1], [0])) / (2.0 * c)
+            return half * np.tensordot(gs, w, axes=([-1], [0])) / (2.0 * c), scale
+
+        vel_n, _ = _vel_integral(nodes)
+        vel_2n, scale = _vel_integral(2 * nodes)
+        # Tolerance relative to the integral of |g|, so cancellation to near zero is not a false alarm.
+        if not np.all(np.abs(vel_n - vel_2n) <= 1e-10 * np.abs(vel_2n) + 1e-12 * scale):
+            raise ValueError(
+                f"Gauss-Legendre quadrature with nodes={nodes} did not converge against 2*nodes={2 * nodes}; "
+                "increase nodes for oscillatory or wide-interval g"
+            )
+        u = u + vel_2n
+    if scalar:
+        return float(u)
+    return u
+
+
 # --- mechanics ---------------------------------------------------------------------------------------
 
 
@@ -307,6 +398,80 @@ def driven_damped_oscillator(
     x = x_ic + f_scaled * z.real
     v = omega0 * (u_ic + f_scaled * u_forced.real)
     return x, v
+
+
+def kepler_orbit(t, a: float = 1.0, e: float = 0.0, gm: float = 1.0, t0: float = 0.0):
+    """Exact position and velocity (pos, vel) of a bound planar Kepler orbit at time t.
+
+    Starts at periapsis on the +x-axis at t = t0: r(t0) = (a(1 - e), 0),
+    v(t0) = (0, sqrt(gm (1 + e) / (a (1 - e)))). Solves Kepler's equation
+    M = E - e sin E by Newton's method for eccentricity 0 <= e < 1.
+    Returns (pos, vel) with shape (2,) for scalar t or (*t.shape, 2) for array t.
+    Source: Murray and Dermott, Solar System Dynamics (1999), ch. 2.
+    """
+    if not (math.isfinite(a) and a > 0):
+        raise ValueError(f"semi-major axis a must be positive and finite, not {a}")
+    if not (math.isfinite(e) and 0.0 <= e < 1.0):
+        raise ValueError(f"bound Kepler orbit requires 0 <= e < 1, not {e}")
+    if not (math.isfinite(gm) and gm > 0):
+        raise ValueError(f"gravitational parameter gm must be positive and finite, not {gm}")
+
+    scalar = np.ndim(t) == 0
+    t_arr = np.asarray(t, dtype=float)
+    if t_arr.size == 0:
+        empty = np.empty((*t_arr.shape, 2), dtype=float)
+        return empty, empty.copy()
+
+    n = math.sqrt(gm / a**3)
+    M_raw = n * (t_arr - t0)
+    # Only wrap when |M| > pi so tiny near-periapsis mean anomalies are not lost to M + pi - pi cancellation.
+    M = np.where(np.abs(M_raw) > np.pi, (M_raw + np.pi) % (2.0 * np.pi) - np.pi, M_raw)
+
+    if e == 0.0:
+        E = M.copy()
+    else:
+        if e >= 0.8:
+            # f(E) = E - e sin E - M is convex on [0, pi] with f(pi) >= 0,
+            # so starting at sign(M) * pi guarantees monotone Newton convergence even near periapsis.
+            E = np.where(M == 0.0, 0.0, np.where(M > 0.0, np.pi, -np.pi))
+        else:
+            E = M + e * np.sin(M)
+        for _ in range(50):
+            # E - sin E by its Taylor series for |E| < 1: computed directly it loses about
+            # log10(6 / E^2) digits to cancellation, and that round-off in f/df exceeded the
+            # stopping test below (a Newton limit cycle for e >= 0.99 and |M| ~ 1e-6..1e-3).
+            # Terms through E^25 keep the truncation below 1e-26 relative at |E| = 1.
+            small = np.abs(E) < 1.0
+            e2 = E * E
+            series = 1.0 - e2 / 420.0 * (1.0 - e2 / 506.0)
+            for k in (342.0, 272.0, 210.0, 156.0, 110.0, 72.0, 42.0, 20.0):
+                series = 1.0 - e2 / k * series
+            e_minus_sin = np.where(small, E * e2 / 6.0 * series, E - np.sin(E))
+            f = (1.0 - e) * E + e * e_minus_sin - M
+            df = (1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2
+            dE = f / df
+            E = E - dE
+            if np.all(np.abs(dE) <= 1e-14 * np.abs(E)):
+                break
+        else:
+            raise ValueError(f"Kepler's equation did not converge within 50 Newton iterations for e={e!r}")
+
+    cos_e = np.cos(E)
+    sin_e = np.sin(E)
+    beta = math.sqrt(1.0 - e * e)
+    r = a * ((1.0 - e) + 2.0 * e * np.sin(0.5 * E) ** 2)
+    factor = math.sqrt(gm * a) / r
+
+    x = a * (cos_e - e)
+    y = a * beta * sin_e
+    vx = -factor * sin_e
+    vy = factor * beta * cos_e
+
+    pos = np.stack([x, y], axis=-1)
+    vel = np.stack([vx, vy], axis=-1)
+    if scalar:
+        return pos.reshape(2), vel.reshape(2)
+    return pos, vel
 
 
 # --- quantum mechanics -------------------------------------------------------------------------------
@@ -461,10 +626,13 @@ REFERENCES = {
     "periodic_heat_mode_law": "exact periodic stochastic heat-mode mean and variance",
     "advection_diffusion_gaussian": "moving, spreading Gaussian",
     "semi_infinite_step": "semi-infinite solid with a temperature step (erfc)",
+    "wave_standing_mode": "1D wave equation standing mode sin(n pi x / L) cos(n pi c t / L) on [0, L]",
+    "wave_dalembert": "1D wave equation d'Alembert solution on the whole line for initial displacement f and velocity g",
     "double_pendulum_acc": "double pendulum angular accelerations (th1, w1, th2, w2 order)",
     "double_pendulum_energy": "double pendulum total energy",
     "cantilever_tip": "cantilever tip deflection and slope under an end load",
     "driven_damped_oscillator": "driven, damped harmonic oscillator x(t) and x'(t) (underdamped, 0 <= zeta < 1)",
+    "kepler_orbit": "bound planar Kepler orbit position and velocity (0 <= e < 1) via Kepler's equation",
     "infinite_well_energy": "infinite square well levels",
     "barrier_transmission": "square-barrier transmission",
     "tfim_open_ground_energy": "open transverse-field Ising chain ground energy (free fermions)",

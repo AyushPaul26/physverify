@@ -267,11 +267,3 @@ def test_time_grid_near_zero_is_resolved():
 
     assert time_grid_check(lambda n: [0, 2**-50], 0, 2**-50, [1]).ok
     assert not time_grid_check(lambda n: [0, 0], 0, 2**-50, [1]).ok
-
-
-def test_deprecation_messages_name_the_release():
-    from physverify.agent import DEPRECATION
-    from physverify.probes import deprecation_message
-
-    assert "removal in 0.11.0" in DEPRECATION
-    assert "removal in 0.11.0" in deprecation_message(["edges"])
