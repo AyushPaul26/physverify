@@ -179,7 +179,7 @@ def test_cli_exit_codes(project):
     assert main(["run", str(path)]) == 2  # no table: nothing was tested
 
 
-def test_hook_and_mcp_find_the_table_next_to_python_specs(project):
+def test_hook_finds_the_table_next_to_python_specs(project):
     shutil.copy(EXAMPLES / "verify_damped_oscillator.py", project)
     expected = ["verify_damped_oscillator.py", "pyproject.toml"]
     assert [p.name for p in find_specs(project)] == expected

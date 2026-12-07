@@ -10,7 +10,7 @@ python scripts/reproduce_all.py --slow   # also the Monte Carlo (Ising) matrix, 
 
 | File | What it is | Deterministic? |
 |---|---|---|
-| [detection_matrix.md](detection_matrix.md) | Which check family flags which of the 37 seeded bugs, with the breakdown into FAIL and INCONCLUSIVE/ERROR. | Yes; `tests/test_seeded_bugs.py` requires a fresh run to match it. |
+| [detection_matrix.md](detection_matrix.md) | Which check family flags which of the 38 seeded bugs, with the breakdown into FAIL and INCONCLUSIVE/ERROR. | Yes; `tests/test_seeded_bugs.py` requires a fresh run to match it. |
 | [bug_catalogue.md](bug_catalogue.md) | Each seeded bug: the change, the expected symptom, the predicted and observed families, and links to the exact lines that switch it on. | Yes; tested the same way. |
 | [detection_matrix_details.md](detection_matrix_details.md) | The message of every check on every bug. | Yes. |
 | [detection_matrix.json](detection_matrix.json) | One record per (problem, bug, check): full status, message, prediction, run time, and `provenance` (physverify version, git commit, Python, NumPy, platform, date). | The statuses are; run times and provenance are not. |
@@ -22,4 +22,4 @@ python scripts/reproduce_all.py --slow   # also the Monte Carlo (Ising) matrix, 
 | [corpus/](corpus/) | Runs on public repositories, listed by ID until their authors are told. | No: needs the repositories and the sandbox. |
 | [own_work/](own_work/) | Runs on the author's own projects. | No. |
 
-The bugs and the checks were written by the same person, so the detection counts show the tool works as designed; they are not a promise about bugs in other people's code.
+37 of the 38 bugs and all the checks were written by the same person (one bug came from an outside contributor), so the detection counts mostly show the tool works as designed; they are not a promise about bugs in other people's code.

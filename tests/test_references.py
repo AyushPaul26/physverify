@@ -353,6 +353,20 @@ def test_gbm_initial_value_and_deterministic_limit():
                                [3 * math.e, 3 * math.e])
 
 
+def test_gbm_has_no_intermediate_overflow_or_underflow():
+    """exp(-800) underflows and sigma = 1e160 overflows a Python float (issue #168)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # 1e300 * exp(-800), against 50-digit decimal arithmetic.
+        with decimal.localcontext() as ctx:
+            ctx.prec = 50
+            expected = decimal.Decimal(1e300) * decimal.Decimal(-800).exp()
+        got = R.geometric_brownian_motion(800, 0, x0=1e300, mu=-1.0, sigma=0.0)
+        assert got == pytest.approx(float(expected), rel=1e-14, abs=0.0)
+        # sigma**2 is inf, not OverflowError, so the exponent is -inf and the path is 0.
+        assert R.geometric_brownian_motion(1.0, 0.0, x0=1.0, mu=0.0, sigma=1e160) == 0.0
+
+
 @pytest.mark.parametrize("theta", [0.0, 1e-18, 1.8])
 def test_ou_one_step_moments_with_standard_real_brownian_noise(theta):
     """One unit-variance Brownian driver, with no spatial or Fourier scaling."""
@@ -616,3 +630,239 @@ def test_zernike_osa_is_orthonormal_on_the_unit_disk():
     assert np.isclose(zernike_osa(2, 0, 1.0, 0.0), np.sqrt(3))  # defocus sqrt(3) (2 rho^2 - 1)
     with pytest.raises(ValueError):
         zernike_osa(3, 0, 0.5, 0.0)
+
+
+def test_wave_standing_mode_and_dalembert_satisfy_pde_at_second_order():
+    c, L, mode = 1.7, 2.5, 3
+    x, t = 0.73, 0.41
+
+    def residual(fn, h):
+        utt = (fn(x, t + h) - 2.0 * fn(x, t) + fn(x, t - h)) / (h * h)
+        uxx = (fn(x + h, t) - 2.0 * fn(x, t) + fn(x - h, t)) / (h * h)
+        return abs(utt - c * c * uxx)
+
+    standing = lambda xx, tt: R.wave_standing_mode(xx, tt, L=L, c=c, mode=mode)  # noqa: E731
+    dalembert = lambda xx, tt: R.wave_dalembert(  # noqa: E731
+        xx,
+        tt,
+        f=lambda s: np.exp(-(s**2)),
+        g=lambda s: np.cos(1.3 * s),
+        c=c,
+    )
+
+    for fn in (standing, dalembert):
+        r1 = residual(fn, 2e-2)
+        r2 = residual(fn, 1e-2)
+        r3 = residual(fn, 5e-3)
+        assert r1 > r2 > r3
+        assert math.log2(r1 / r2) == pytest.approx(2.0, abs=0.05)
+        assert math.log2(r2 / r3) == pytest.approx(2.0, abs=0.05)
+
+
+def test_wave_dalembert_matches_standing_mode_and_validates_inputs():
+    c, L, mode = 1.4, 3.0, 2
+    k = mode * np.pi / L
+    xs = np.linspace(0.2, L - 0.2, 15)
+    t = 0.35
+
+    u_standing = R.wave_standing_mode(xs, t, L=L, c=c, mode=mode)
+    u_dalembert = R.wave_dalembert(xs, t, f=lambda s: np.sin(k * s), g=lambda s: np.zeros_like(s), c=c)
+    np.testing.assert_allclose(u_dalembert, u_standing, rtol=1e-13, atol=1e-13)
+
+    # Pure initial velocity g(x) = (k c) sin(k x) gives sin(k x) sin(k c t)
+    u_vel = R.wave_dalembert(xs, t, f=lambda s: np.zeros_like(s), g=lambda s: (k * c) * np.sin(k * s), c=c)
+    np.testing.assert_allclose(u_vel, np.sin(k * xs) * np.sin(k * c * t), rtol=1e-12, atol=1e-12)
+
+    with pytest.raises(ValueError):
+        R.wave_standing_mode(0.5, 0.1, L=0.0)
+    with pytest.raises(ValueError):
+        R.wave_standing_mode(0.5, 0.1, mode=0)
+    with pytest.raises(ValueError):
+        R.wave_dalembert(0.5, 0.1, f=lambda s: s, c=-1.0)
+
+
+def test_wave_dalembert_scalar_callbacks_large_x_and_quadrature_degree():
+    # Scalar-returning callbacks must broadcast to the input shape for both scalar and array inputs
+    u_scalar = R.wave_dalembert(0.0, 0.35, f=lambda s: 0.0, g=lambda s: 1.0, c=1.4)
+    assert u_scalar == pytest.approx(0.35, rel=1e-14, abs=1e-14)
+
+    xs = np.array([-1.0, 0.0, 2.5])
+    u_arr = R.wave_dalembert(xs, 0.4, f=lambda s: 2.0, g=lambda s: 1.0, c=1.5)
+    assert u_arr.shape == xs.shape
+    np.testing.assert_allclose(u_arr, np.full_like(xs, 2.4), rtol=1e-14, atol=1e-14)
+
+    u_no_g = R.wave_dalembert(xs, 0.4, f=lambda s: 3.0, c=1.5)
+    assert u_no_g.shape == xs.shape
+    np.testing.assert_allclose(u_no_g, np.full_like(xs, 3.0), rtol=1e-14, atol=1e-14)
+
+    # Large |x| where x +/- c*t rounds back to x must not lose half-width c*t in the quadrature interval
+    u_large_x = R.wave_dalembert(float(2**54), 0.25, f=lambda s: 0.0, g=lambda s: 1.0, c=1.0)
+    assert u_large_x == pytest.approx(0.25, rel=1e-14, abs=1e-14)
+
+    # nodes=1 Gauss-Legendre rule does not integrate degree-2 g(s)=s^2 accurately and must raise
+    with pytest.raises(ValueError, match="nodes"):
+        R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=1)
+    u_nodes2 = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0, g=lambda s: s**2, c=1.0, nodes=2)
+    assert u_nodes2 == pytest.approx(1.0 / 3.0, rel=1e-14, abs=1e-14)
+
+    # Scalar-only math.* callbacks work for both scalar and array inputs
+    u_math_scalar = R.wave_dalembert(0.4, 0.3, f=math.cos, g=math.cos, c=1.2)
+    u_np_scalar = R.wave_dalembert(0.4, 0.3, f=np.cos, g=np.cos, c=1.2)
+    assert u_math_scalar == pytest.approx(u_np_scalar, rel=1e-14, abs=1e-14)
+    u_math_arr = R.wave_dalembert(xs, 0.3, f=math.sin, g=math.cos, c=1.2)
+    u_np_arr = R.wave_dalembert(xs, 0.3, f=np.sin, g=np.cos, c=1.2)
+    np.testing.assert_allclose(u_math_arr, u_np_arr, rtol=1e-14, atol=1e-14)
+
+    # Oscillatory g=cos over long time t=100: default nodes=32 must raise rather than return garbage,
+    # and raising nodes converges to the exact cos(x) * sin(t) solution
+    with pytest.raises(ValueError, match="nodes"):
+        R.wave_dalembert(0.0, 100.0, f=lambda s: 0.0, g=np.cos, c=1.0)
+    u_long = R.wave_dalembert(0.0, 100.0, f=lambda s: 0.0, g=np.cos, c=1.0, nodes=200)
+    assert u_long == pytest.approx(math.sin(100.0), rel=1e-11, abs=1e-11)
+
+
+def test_wave_dalembert_quadrature_check_scales_with_g():
+    # The exact velocity term for g = A sin(s) at x = 0 is 0; roundoff grows with A, so a fixed absolute
+    # tolerance raised here even with nodes=1000. The tolerance is now relative to the integral of |g|.
+    for amp in (1.0, 1e6, 1e9):
+        u = R.wave_dalembert(0.0, 1.0, f=lambda s: 0.0 * s, g=lambda s, a=amp: a * np.sin(s))
+        assert abs(u) <= 1e-12 * amp
+    # g = 1e6 cos(s) at t = pi: exact cos(0) sin(pi) * 1e6, near zero by cancellation
+    u_pi = R.wave_dalembert(0.0, math.pi, f=lambda s: 0.0 * s, g=lambda s: 1e6 * np.cos(s))
+    assert u_pi == pytest.approx(1e6 * math.sin(math.pi), abs=1e-6)
+    # A large g that the default rule cannot resolve must still raise
+    with pytest.raises(ValueError, match="nodes"):
+        R.wave_dalembert(0.0, 100.0, f=lambda s: 0.0 * s, g=lambda s: 1e6 * np.cos(s))
+
+
+@pytest.mark.parametrize("e", [0.0, 0.5, 0.9])
+def test_kepler_orbit_matches_solve_ivp_and_conserves_invariants(e):
+    scipy_integrate = pytest.importorskip("scipy.integrate")
+    a, gm = 1.5, 1.3
+    T = 2.0 * math.pi * math.sqrt(a**3 / gm)
+    pos0, vel0 = R.kepler_orbit(0.0, a=a, e=e, gm=gm)
+    y0 = np.concatenate([pos0, vel0])
+
+    def rhs(_t, z):
+        x, y, vx, vy = z
+        r3 = (x * x + y * y) ** 1.5
+        return np.array([vx, vy, -gm * x / r3, -gm * y / r3])
+
+    t_eval = np.array([0.0, 1e-4 * T, 1e-2 * T, 0.1 * T, 0.25 * T, 0.5 * T, 0.73 * T, T, 1.37 * T])
+    sol = scipy_integrate.solve_ivp(rhs, (0.0, float(t_eval[-1])), y0, t_eval=t_eval, method="DOP853", rtol=1e-13, atol=1e-14)
+    assert sol.success
+
+    pos, vel = R.kepler_orbit(t_eval, a=a, e=e, gm=gm)
+    np.testing.assert_allclose(pos, sol.y[:2].T, rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(vel, sol.y[2:].T, rtol=1e-9, atol=1e-9)
+
+    r = np.linalg.norm(pos, axis=-1)
+    speed2 = np.sum(vel * vel, axis=-1)
+    energy = 0.5 * speed2 - gm / r
+    ang_mom = pos[:, 0] * vel[:, 1] - pos[:, 1] * vel[:, 0]
+    np.testing.assert_allclose(energy, -gm / (2.0 * a), rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(ang_mom, math.sqrt(gm * a * (1.0 - e * e)), rtol=1e-12, atol=1e-12)
+
+
+def test_kepler_orbit_validation_and_near_periapsis_high_eccentricity():
+    a, e, gm = 1.0, 0.9, 1.0
+    T = 2.0 * math.pi * math.sqrt(a**3 / gm)
+    pos, vel = R.kepler_orbit(1e-6 * T, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    assert np.all(np.isfinite(pos)) and np.all(np.isfinite(vel))
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=1.0, e=1.0)
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=-1.0, e=0.5)
+    with pytest.raises(ValueError):
+        R.kepler_orbit(0.0, a=1.0, e=0.5, gm=0.0)
+
+
+def test_kepler_orbit_tiny_mean_anomaly_near_periapsis_and_empty_array():
+    # Independent 50-digit Decimal bisection solve of E - e * sin(E) = M for extreme e -> 1 and tiny t.
+    import decimal
+
+    a, gm, e, t = 1.0, 1.0, 1.0 - 1e-12, 1e-16
+    with decimal.localcontext() as ctx:
+        ctx.prec = 50
+        d_e = decimal.Decimal.from_float(e)
+        d_M = (decimal.Decimal.from_float(gm) / decimal.Decimal.from_float(a) ** 3).sqrt() * decimal.Decimal.from_float(t)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = x
+            total = x
+            x2 = x * x
+            for k in range(1, 20):
+                term = -term * x2 / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        lo, hi = decimal.Decimal(0), decimal.Decimal("0.1")
+        for _ in range(170):
+            mid = (lo + hi) / 2
+            if mid - d_e * d_sin(mid) < d_M:
+                lo = mid
+            else:
+                hi = mid
+        E_bisect = float((lo + hi) / 2)
+
+    r_bisect = a * ((1.0 - e) + 2.0 * e * math.sin(0.5 * E_bisect) ** 2)
+    vx_bisect = -(math.sqrt(gm * a) / r_bisect) * math.sin(E_bisect)
+    vy_bisect = (math.sqrt(gm * a) / r_bisect) * math.sqrt(1.0 - e * e) * math.cos(E_bisect)
+
+    pos, vel = R.kepler_orbit(t, a=a, e=e, gm=gm)
+    assert pos.shape == (2,) and vel.shape == (2,)
+    np.testing.assert_allclose(vel[0], vx_bisect, rtol=1e-13)
+    np.testing.assert_allclose(vel[1], vy_bisect, rtol=1e-13)
+
+    for ecc in (0.0, 0.5, 0.9):
+        epos, evel = R.kepler_orbit(np.array([]), a=1.0, e=ecc, gm=1.0)
+        assert epos.shape == (0, 2)
+        assert evel.shape == (0, 2)
+
+    with pytest.raises(ValueError, match="converge"):
+        R.kepler_orbit(1e-300, e=np.nextafter(1.0, 0.0))
+
+
+@pytest.mark.parametrize("e", [0.99, 0.995, 0.999, 0.9999])
+def test_kepler_orbit_converges_for_high_eccentricity_and_small_mean_anomaly(e):
+    # Computed directly, E - sin E lost digits to cancellation just above the old series cutoff
+    # (|E| = 1e-2), and Newton's method cycled there: e = 0.995, M = 7.07e-5 raised ValueError.
+    # Reference: 40-digit Decimal bisection of E - e sin E = M, independent of the Newton solver.
+    import decimal
+
+    M = np.concatenate([-np.logspace(-7, -1, 61)[::-1], np.logspace(-7, -1, 61)])
+    pos, vel = R.kepler_orbit(M, a=1.0, e=e, gm=1.0)  # n = 1, so t = M
+    assert np.all(np.isfinite(pos)) and np.all(np.isfinite(vel))
+
+    with decimal.localcontext() as ctx:
+        ctx.prec = 40
+        d_e = decimal.Decimal.from_float(e)
+
+        def d_sin(x: decimal.Decimal) -> decimal.Decimal:
+            term = total = x
+            for k in range(1, 25):
+                term = -term * x * x / decimal.Decimal((2 * k) * (2 * k + 1))
+                total += term
+            return total
+
+        for i in range(0, M.size, 5):
+            d_M = decimal.Decimal.from_float(abs(float(M[i])))
+            lo, hi = decimal.Decimal(0), decimal.Decimal(2)
+            for _ in range(140):
+                mid = (lo + hi) / 2
+                if mid - d_e * d_sin(mid) < d_M:
+                    lo = mid
+                else:
+                    hi = mid
+            E = math.copysign(float((lo + hi) / 2), M[i])
+            r = (1.0 - e) + 2.0 * e * math.sin(0.5 * E) ** 2
+            # Position to round-off of a; velocity relative to the periapsis speed.
+            np.testing.assert_allclose(pos[i], [math.cos(E) - e, math.sqrt(1.0 - e * e) * math.sin(E)], rtol=0, atol=1e-14)
+            v_ref = np.array([-math.sin(E), math.sqrt(1.0 - e * e) * math.cos(E)]) / r
+            v_peri = math.sqrt((1.0 + e) / (1.0 - e))
+            np.testing.assert_allclose(vel[i], v_ref, rtol=0, atol=1e-12 * v_peri)
+
+    for m in (7.07e-5, -7.07e-5, 3e-4):  # scalar calls take the same path
+        p, v = R.kepler_orbit(m, a=1.0, e=e, gm=1.0)
+        assert np.all(np.isfinite(p)) and np.all(np.isfinite(v))

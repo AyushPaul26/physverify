@@ -94,19 +94,6 @@ def test_smoke_finds_scripts_under_a_folder_named_build(tmp_path):
     assert [p.name for p in _scripts(project)] == ["run.py"]
 
 
-def test_mcp_server_answers_a_message_that_is_not_an_object():
-    import io
-    import json
-
-    from physverify.agent import INVALID_REQUEST, mcp_main
-
-    out = io.StringIO()
-    mcp_main(io.StringIO('[1, 2]\n42\n{"jsonrpc": "2.0", "id": 7, "method": "ping"}\n'), out)
-    replies = [json.loads(line) for line in out.getvalue().splitlines()]
-    assert [r.get("error", {}).get("code") for r in replies[:2]] == [INVALID_REQUEST, INVALID_REQUEST]
-    assert replies[2] == {"jsonrpc": "2.0", "id": 7, "result": {}}
-
-
 @pytest.mark.parametrize("event", ["[]", '{"tool_input": "x.py"}', '{"tool_input": {"file_path": 3}}'])
 def test_hook_ignores_events_of_the_wrong_shape(event):
     import io

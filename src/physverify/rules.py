@@ -52,16 +52,20 @@ _TABLE = [
     ("PV804", "numba-scipy", "flow", "an eagerly compiled numba function that calls SciPy; TypingError at import"),
     ("PV805", "factorial2-minus-one", "flow", "factorial2(2n - 1) at n = 0, which current SciPy returns as 0"),
     ("PV806", "int-step-count", "flow", "int(t_end / dt) truncates, so the run can stop one step early"),
-    ("PV901", "dead-argument", "deadargs", "changing an argument leaves the result unchanged"),
-    ("PV902", "nonfinite-edge", "edges", "an edge input gives NaN or inf without an error"),
     ("PV903", "branch-jump", "branches", "the result jumps where the code switches formula"),
-    ("PV904", "roundtrip-mismatch", "roundtrip", "two functions named as inverses do not undo each other"),
-    ("PV905", "sibling-mismatch", "siblings", "two versions of one computation differ"),
-    ("PV906", "option-mismatch", "siblings", "two options of one function give different answers"),
-    ("PV907", "known-mismatch", "known", "a function named as a known operation matches none of its definitions"),
-    ("PV908", "not-monotone", "monotone", "a result that should rise or fall with an input does not"),
     ("PV909", "test-import-error", "smoke", "the project's own test file does not import under pytest"),
     ("PV910", "script-error", "smoke", "a script stops with an error"),
 ]
 
 RULES: dict[str, Rule] = {r[0]: Rule(*r) for r in _TABLE}
+
+# IDs of rules that were dropped, with the release that dropped them; never reused (see above)
+RETIRED: dict[str, str] = {
+    "PV901": "0.11.0",  # dead-argument, a scan --run probe removed in issue #132
+    "PV902": "0.11.0",  # nonfinite-edge, a scan --run probe removed in issue #132
+    "PV904": "0.11.0",  # roundtrip-mismatch, a scan --run probe removed in issue #132
+    "PV905": "0.11.0",  # sibling-mismatch, a scan --run probe removed in issue #132
+    "PV906": "0.11.0",  # option-mismatch, a scan --run probe removed in issue #132
+    "PV907": "0.11.0",  # known-mismatch, a scan --run probe removed in issue #132
+    "PV908": "0.11.0",  # not-monotone, a scan --run probe removed in issue #132
+}

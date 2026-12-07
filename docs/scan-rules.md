@@ -104,70 +104,33 @@ Corpus: added after the 2026-10-24 rescan; not yet measured on the corpus.
 | PV805 | `factorial2-minus-one` | factorial2(2n - 1) at n = 0, which current SciPy returns as 0 |
 | PV806 | `int-step-count` | int(t_end / dt) truncates, so the run can stop one step early |
 
-**Deprecated:** the probes `deadargs`, `edges`, `roundtrip`, `siblings`, `known` and `monotone` below are deprecated in 0.10.0 and planned for removal in 0.11.0 ([issue #132](https://github.com/rcgiri-physics/physverify/issues/132)). Their IDs will not be reused. `smoke` and `branches` stay.
-
-## `deadargs` (needs `--run`)
-
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
-
-| ID | Name | Looks for |
-|---|---|---|
-| PV901 | `dead-argument` | changing an argument leaves the result unchanged |
-
-## `edges` (needs `--run`)
-
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
-
-| ID | Name | Looks for |
-|---|---|---|
-| PV902 | `nonfinite-edge` | an edge input gives NaN or inf without an error |
-
 ## `branches` (needs `--run`)
 
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
+Corpus: see the `scan --run` table in results/corpus/FEATURES.md.
 
 | ID | Name | Looks for |
 |---|---|---|
 | PV903 | `branch-jump` | the result jumps where the code switches formula |
 
-## `roundtrip` (needs `--run`)
-
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
-
-| ID | Name | Looks for |
-|---|---|---|
-| PV904 | `roundtrip-mismatch` | two functions named as inverses do not undo each other |
-
-## `siblings` (needs `--run`)
-
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
-
-| ID | Name | Looks for |
-|---|---|---|
-| PV905 | `sibling-mismatch` | two versions of one computation differ |
-| PV906 | `option-mismatch` | two options of one function give different answers |
-
-## `known` (needs `--run`)
-
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
-
-| ID | Name | Looks for |
-|---|---|---|
-| PV907 | `known-mismatch` | a function named as a known operation matches none of its definitions |
-
-## `monotone` (needs `--run`)
-
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
-
-| ID | Name | Looks for |
-|---|---|---|
-| PV908 | `not-monotone` | a result that should rise or fall with an input does not |
-
 ## `smoke` (needs `--run`)
 
-Corpus: see the `scan --run` table in FEATURES.md; deadargs WARNs held no real dead argument.
+Corpus: see the `scan --run` table in results/corpus/FEATURES.md.
 
 | ID | Name | Looks for |
 |---|---|---|
 | PV909 | `test-import-error` | the project's own test file does not import under pytest |
 | PV910 | `script-error` | a script stops with an error |
+
+## Retired IDs
+
+These IDs belonged to six `scan --run` probes (`deadargs`, `edges`, `roundtrip`, `siblings`, `known`, `monotone`) that were removed in 0.11.0 ([issue #132](https://github.com/rcgiri-physics/physverify/issues/132)): in the sweep of 626 repositories none of them found a real defect. The IDs are never reused. An ignore comment that names one hides nothing, and `physverify scan` says so.
+
+| ID | Name | Was |
+|---|---|---|
+| PV901 | `dead-argument` | changing an argument leaves the result unchanged |
+| PV902 | `nonfinite-edge` | an edge input gives NaN or inf without an error |
+| PV904 | `roundtrip-mismatch` | two functions named as inverses do not undo each other |
+| PV905 | `sibling-mismatch` | two versions of one computation differ |
+| PV906 | `option-mismatch` | two options of one function give different answers |
+| PV907 | `known-mismatch` | a function named as a known operation matches none of its definitions |
+| PV908 | `not-monotone` | a result that should rise or fall with an input does not |

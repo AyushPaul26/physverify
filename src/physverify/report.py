@@ -52,8 +52,8 @@ def load_spec(path):
 
         return load_toml_spec(path)
     folder = path.parent
-    # forget solver modules imported from the spec's folder by an earlier load, so a long-running process (the MCP
-    # server) checks the solver as it is now rather than as it was at the first call
+    # forget solver modules imported from the spec's folder by an earlier load, so a long-running process (a pytest
+    # session, a notebook) checks the solver as it is now rather than as it was at the first call
     earlier = {**_LOADED.get(folder, {}), **sys.modules}
     for mod_name, mod in list(earlier.items()):
         if spec_local(mod_name, mod, [folder]):
