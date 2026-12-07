@@ -231,6 +231,27 @@ def semi_infinite_step(x, t, alpha: float, T0: float, Ts: float):
     return Ts + (T0 - Ts) * np.vectorize(math.erf)(x / (2 * math.sqrt(alpha * t)))
 
 
+def burgers_travelling_front(x, t, c: float, a: float, nu: float, x0: float = 0.0):
+    """Exact travelling front of u_t + u u_x = nu u_xx on the whole line:
+
+        u(x, t) = c - a tanh(a (x - c t - x0) / (2 nu)),  a > 0, nu > 0.
+
+    The front moves at speed c without changing shape, from c + a far to the left to c - a far to the
+    right, because the viscous term balances the steepening of u u_x. Source: Whitham, Linear and
+    Nonlinear Waves, ch. 4. Used for issue #185.
+    """
+    for name, value in (("c", c), ("a", a), ("nu", nu), ("x0", x0)):
+        if not math.isfinite(value):
+            raise ValueError(f"{name} must be finite, not {value}")
+    if nu <= 0:
+        raise ValueError(f"viscosity nu must be positive and finite, not {nu}")
+    if a <= 0:
+        raise ValueError(f"front amplitude a must be positive and finite, not {a}")
+    x = np.asarray(x, dtype=float)
+    t = np.asarray(t, dtype=float)
+    return c - a * np.tanh(a * (x - c * t - x0) / (2 * nu))
+
+
 # --- wave equation -----------------------------------------------------------------------------------
 
 
@@ -626,6 +647,7 @@ REFERENCES = {
     "periodic_heat_mode_law": "exact periodic stochastic heat-mode mean and variance",
     "advection_diffusion_gaussian": "moving, spreading Gaussian",
     "semi_infinite_step": "semi-infinite solid with a temperature step (erfc)",
+    "burgers_travelling_front": "viscous Burgers travelling front c - a tanh(a (x - c t - x0) / (2 nu))",
     "wave_standing_mode": "1D wave equation standing mode sin(n pi x / L) cos(n pi c t / L) on [0, L]",
     "wave_dalembert": "1D wave equation d'Alembert solution on the whole line for initial displacement f and velocity g",
     "double_pendulum_acc": "double pendulum angular accelerations (th1, w1, th2, w2 order)",
